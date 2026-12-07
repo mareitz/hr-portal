@@ -4,6 +4,6 @@
 window.APP_CONFIG = {
   supabaseUrl: 'vdknwpexiuypvputlnox',
   supabaseAnonKey: 'sb_publishable_-a1zzt_k5-n0HzCseU94KQ_KOjxeyTz',
-  // Adresse, unter der die App erreichbar ist (für die Einladungs-Mails), z. B. 'https://BENUTZERNAME.github.io/feedbackgespraeche/'
+  // Adresse, unter der die App erreichbar ist (für die Einladungs-Mails), z. B. 'https://mareitz.github.io/feedbackgespraeche/'
   appUrl: ''
 };

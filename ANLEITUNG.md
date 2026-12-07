@@ -1,6 +1,6 @@
 # Feedbackgespräche online stellen (Supabase + GitHub Pages)
 
-Ergebnis: Eine eigene Webadresse (z. B. `https://BENUTZERNAME.github.io/feedbackgespraeche/`). Mitarbeitende öffnen den Link aus der Einladung, geben ihre E-Mail-Adresse ein und melden sich mit einem Code an, den sie per Mail erhalten. Ein Claude-Konto oder ein Passwort braucht niemand.
+Ergebnis: Eine eigene Webadresse (z. B. `https://mareitz.github.io/feedbackgespraeche/`). Mitarbeitende öffnen den Link aus der Einladung, geben ihre E-Mail-Adresse ein und melden sich mit einem Code an, den sie per Mail erhalten. Ein Claude-Konto oder ein Passwort braucht niemand.
 
 Zeitbedarf: ca. 45 Minuten. Kosten: Supabase und GitHub sind im Gratis-Plan ausreichend.
 
@@ -9,8 +9,8 @@ Zeitbedarf: ca. 45 Minuten. Kosten: Supabase und GitHub sind im Gratis-Plan ausr
 | Datei | Zweck |
 |---|---|
 | `supabase/schema.sql` | Datenbank mit allen Zugriffsregeln. Einmal ausführen. |
-| `web/index.html` | Die App. |
-| `web/config.js` | Verbindung zur Datenbank. Hier tragen Sie zwei Werte ein. |
+| `docs/index.html` | Die App. |
+| `docs/config.js` | Verbindung zur Datenbank. Hier tragen Sie zwei Werte ein. |
 
 Ist `config.js` leer, läuft die App im **Demo-Modus** mit Beispieldaten. So können Sie alles ausprobieren, ohne dass etwas gespeichert wird.
 
@@ -65,7 +65,7 @@ Danach unter **Authentication → Rate Limits** den Wert für E-Mails auf z. B. 
 1. In Supabase **Project Settings → API** (bzw. *Data API* und *API Keys*):
    - **Project URL** kopieren, z. B. `https://abcd1234.supabase.co`
    - den **anon / public** Key kopieren (oder den neuen *publishable* Key `sb_publishable_…`)
-2. Datei `web/config.js` öffnen und eintragen:
+2. Datei `docs/config.js` öffnen und eintragen:
    ```js
    window.APP_CONFIG = {
      supabaseUrl: 'https://abcd1234.supabase.co',
@@ -78,19 +78,19 @@ Danach unter **Authentication → Rate Limits** den Wert für E-Mails auf z. B. 
 
 ## 6. App veröffentlichen (GitHub Pages)
 
-Das Projekt liegt in einem öffentlichen GitHub-Repository. Bei jeder Änderung im Ordner `web/` veröffentlicht GitHub die App automatisch (Workflow `.github/workflows/pages.yml`, Dauer ca. 1 Minute).
+Das Projekt liegt in einem öffentlichen GitHub-Repository. Bei jeder Änderung im Ordner `docs/` veröffentlicht GitHub die App automatisch (Dauer ca. 1 Minute).
 
-1. Die Adresse der App steht im Repository unter **Settings → Pages**, z. B. `https://BENUTZERNAME.github.io/feedbackgespraeche/`.
+1. Die Adresse der App steht im Repository unter **Settings → Pages**, z. B. `https://mareitz.github.io/feedbackgespraeche/`.
 2. Diese Adresse in `config.js` bei `appUrl` eintragen und in Supabase als *Site URL* (Schritt 3.3).
 3. Änderungen speichern und hochladen:
    ```bash
-   git add web/config.js && git commit -m "Supabase verbinden" && git push
+   git add docs/config.js && git commit -m "Supabase verbinden" && git push
    ```
-   Oder direkt auf github.com die Datei `web/config.js` öffnen, auf den Stift klicken, ändern und *Commit changes*.
+   Oder direkt auf github.com die Datei `docs/config.js` öffnen, auf den Stift klicken, ändern und *Commit changes*.
 
 URL und anon-Key in `config.js` sind öffentlich einsehbar. Das ist so vorgesehen: Ohne Anmeldung liefert die Datenbank nichts.
 
-Optional: Eine eigene Subdomain wie `feedback.eitzinger.ch` unter **Settings → Pages → Custom domain** hinterlegen (beim Domain-Anbieter einen CNAME auf `BENUTZERNAME.github.io` setzen).
+Optional: Eine eigene Subdomain wie `feedback.eitzinger.ch` unter **Settings → Pages → Custom domain** hinterlegen (beim Domain-Anbieter einen CNAME auf `mareitz.github.io` setzen).
 
 **Nie ins Repository**: Personendaten, Exporte aus Supabase, den service_role-Key.
 
