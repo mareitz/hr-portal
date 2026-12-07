@@ -4,6 +4,7 @@ Web-App für die halbjährlichen Feedbackgespräche: Einladung durch HR, Selbste
 
 - `docs/` – die App (statisches HTML, Daten in Supabase). GitHub Pages veröffentlicht diesen Ordner automatisch.
 - `supabase/schema.sql` – Datenbank und Zugriffsregeln.
+- `supabase/functions/send-mail/` – Edge Function für den automatischen Mailversand.
 - `ANLEITUNG.md` – Einrichtung Schritt für Schritt.
 - `index.html` – ältere Version als claude.ai-Artifact.
 

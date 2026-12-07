@@ -9,6 +9,7 @@ Zeitbedarf: ca. 45 Minuten. Kosten: Supabase und GitHub sind im Gratis-Plan ausr
 | Datei | Zweck |
 |---|---|
 | `supabase/schema.sql` | Datenbank mit allen Zugriffsregeln. Einmal ausführen. |
+| `supabase/functions/send-mail/index.ts` | Versand der Einladungs-Mails (Schritt 4a). |
 | `docs/index.html` | Die App. |
 | `docs/config.js` | Verbindung zur Datenbank. Hier tragen Sie zwei Werte ein. |
 
@@ -60,6 +61,35 @@ Der eingebaute Mailversand von Supabase ist nur zum Testen gedacht (wenige Mails
 
 Danach unter **Authentication → Rate Limits** den Wert für E-Mails auf z. B. 30 pro Stunde erhöhen.
 
+## 4a. Einladungen automatisch versenden
+
+Die App verschickt Einladungen, Erinnerungen und die Bitte um Unterschrift selbst. Dafür gibt es in Supabase eine kleine Funktion `send-mail`, die über **Resend** (empfohlen) oder **Brevo** versendet. Den Empfänger bestimmt immer die Datenbank, und nur HR darf die Funktion auslösen.
+
+Supabase-Funktionen können nicht direkt über Microsoft 365 (Port 587) versenden, darum braucht es einen dieser Dienste.
+
+**Resend einrichten (einmalig, ca. 15 Minuten)**
+1. Auf [resend.com](https://resend.com) ein Konto erstellen.
+2. **Domains → Add Domain**: Ihre Domain eingeben (z. B. `eitzinger.ch`) und die angezeigten DNS-Einträge beim Domain-Anbieter eintragen. Warten, bis die Domain als *Verified* erscheint. Vorher kann Resend nur an Ihre eigene Konto-Adresse senden, das reicht für einen ersten Test.
+3. **API Keys → Create API Key** (Berechtigung *Sending access*), Key kopieren.
+4. Tipp: Resend kann auch gleich der SMTP-Server für die Anmeldecodes aus Schritt 4 sein (*Settings → SMTP*).
+
+**Funktion in Supabase anlegen**
+1. In Supabase links **Edge Functions → Deploy a new function → Via Editor**.
+2. Als Namen genau `send-mail` eingeben.
+3. Den gesamten Inhalt der Datei [`supabase/functions/send-mail/index.ts`](https://github.com/mareitz/hr-portal/blob/main/supabase/functions/send-mail/index.ts) einfügen (auf GitHub oben rechts «Copy raw file») und **Deploy function** klicken.
+4. In der Funktion unter **Details** die Option **Verify JWT with legacy secret** ausschalten und speichern. Die Funktion prüft selbst, ob eine angemeldete HR-Person sie aufruft.
+5. **Edge Functions → Secrets** (bzw. *Manage secrets*) zwei Einträge hinzufügen:
+   - `RESEND_API_KEY` = der Key aus Resend (bei Brevo stattdessen `BREVO_API_KEY`)
+   - `MAIL_FROM` = Absender, z. B. `HR Eitzinger Sports <hr@eitzinger.ch>` (die Domain muss in Resend bestätigt sein)
+
+Antworten der Empfänger gehen automatisch an die Adresse der HR-Person, die die Mail ausgelöst hat.
+
+**So verhält sich die App**
+- **Neues Gespräch planen**: Ist «Einladungen sofort per E-Mail senden» angehakt (Standard), gehen beide Einladungen beim Anlegen raus.
+- **Gesprächsdetail**: «Erinnerung senden» und «Einladung erneut senden» öffnen den Text zum Anpassen, danach «Jetzt per E-Mail senden».
+- **Protokoll abschliessen**: Mitarbeiter/in und Vorgesetzte/r werden automatisch per Mail gebeten, das Protokoll zu unterschreiben. Fehlt später eine Unterschrift, gibt es im Gesprächsdetail «Erinnerung zum Unterschreiben».
+- Schlägt der Versand fehl (z. B. Funktion noch nicht eingerichtet), zeigt die App den Grund an. Der Text lässt sich dann weiterhin über «Stattdessen im eigenen Mailprogramm öffnen» verschicken.
+
 ## 5. Verbindung eintragen
 
 1. In Supabase **Project Settings → API** (bzw. *Data API* und *API Keys*):
@@ -98,7 +128,7 @@ Optional: Eine eigene Subdomain wie `feedback.eitzinger.ch` unter **Settings →
 
 1. Die Adresse öffnen, Ihre E-Mail-Adresse eingeben, Code aus der Mail eintippen. Sie sehen die HR-Übersicht.
 2. Unter **Personen** sich selbst sehen und eine Kollegin oder einen Kollegen sowie eine zweite Person (als Vorgesetzte/r) erfassen.
-3. **Neues Gespräch planen**, Einladung vorbereiten und mit «Im Mailprogramm öffnen» verschicken.
+3. **Neues Gespräch planen** mit «Einladungen sofort per E-Mail senden». Prüfen, ob beide Einladungen ankommen.
 4. Die Testperson meldet sich an, füllt einen Teil aus und speichert den Entwurf. Prüfen Sie: In der HR-Übersicht steht weiterhin «Offen» (Entwürfe sieht HR nicht).
 5. Nach dem Abgeben sehen Sie die Antworten. Die/der Vorgesetzte sieht die Antworten der Mitarbeiterin / des Mitarbeiters nicht.
 6. Testgespräch führen, Protokoll abschliessen und von allen drei unterschreiben lassen. Achtung: Ein Gespräch mit abgeschlossenem Protokoll lässt sich nicht mehr löschen (gewollt). Brechen Sie ein reines Testgespräch darum vor dem Abschluss ab und löschen Sie es.
