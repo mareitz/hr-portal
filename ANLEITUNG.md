@@ -1,6 +1,6 @@
 # Feedbackgespräche online stellen (Supabase + GitHub Pages)
 
-Ergebnis: Eine eigene Webadresse (z. B. `https://mareitz.github.io/feedbackgespraeche/`). Mitarbeitende öffnen den Link aus der Einladung, geben ihre E-Mail-Adresse ein und melden sich mit einem Code an, den sie per Mail erhalten. Ein Claude-Konto oder ein Passwort braucht niemand.
+Ergebnis: Eine eigene Webadresse (z. B. `https://mareitz.github.io/hr-portal/`). Mitarbeitende öffnen den Link aus der Einladung, geben ihre E-Mail-Adresse ein und melden sich mit einem Code an, den sie per Mail erhalten. Ein Claude-Konto oder ein Passwort braucht niemand.
 
 Zeitbedarf: ca. 45 Minuten. Kosten: Supabase und GitHub sind im Gratis-Plan ausreichend.
 
@@ -80,7 +80,7 @@ Danach unter **Authentication → Rate Limits** den Wert für E-Mails auf z. B. 
 
 Das Projekt liegt in einem öffentlichen GitHub-Repository. Bei jeder Änderung im Ordner `docs/` veröffentlicht GitHub die App automatisch (Dauer ca. 1 Minute).
 
-1. Die Adresse der App steht im Repository unter **Settings → Pages**, z. B. `https://mareitz.github.io/feedbackgespraeche/`.
+1. Die Adresse der App steht im Repository unter **Settings → Pages**, z. B. `https://mareitz.github.io/hr-portal/`.
 2. Diese Adresse in `config.js` bei `appUrl` eintragen und in Supabase als *Site URL* (Schritt 3.3).
 3. Änderungen speichern und hochladen:
    ```bash

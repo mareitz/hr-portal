@@ -4,6 +4,6 @@
 window.APP_CONFIG = {
   supabaseUrl: 'https://vdknwpexiuypvputlnox.supabase.co',
   supabaseAnonKey: 'sb_publishable_-a1zzt_k5-n0HzCseU94KQ_KOjxeyTz',
-  // Adresse, unter der die App erreichbar ist (für die Einladungs-Mails), z. B. 'https://mareitz.github.io/feedbackgespraeche/'
-  appUrl: 'https://mareitz.github.io/feedbackgespraeche/'
+  // Adresse, unter der die App erreichbar ist (für die Einladungs-Mails), z. B. 'https://mareitz.github.io/hr-portal/'
+  appUrl: 'https://mareitz.github.io/hr-portal/'
 };
