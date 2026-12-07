@@ -182,6 +182,7 @@ textarea.c{min-height:56px;margin-top:8px;font-size:15px}
    Inhalte gemäss Vorlage «Feedbackgespräch Shop & Werkstatt (überarbeitet)»
    ====================================================================== */
 const CFG=window.APP_CONFIG||{};
+if(CFG.supabaseUrl&&!/^https?:\/\//.test(CFG.supabaseUrl))CFG.supabaseUrl='https://'+CFG.supabaseUrl.trim()+'.supabase.co';
 const BONUS_TARGET=2400;
 const AREAS={shop:'Shop',ws:'Werkstatt',both:'Shop und Werkstatt'};
 const LEVELS={jun:'Junior',fk:'Fachkraft',sr:'Senior / Werkstattleiter'};
