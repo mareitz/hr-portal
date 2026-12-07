@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance-Reviews</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE: ruhig, sachlich, vertraulich – ein HR-Werkzeug für Shop und Werkstatt.
+   IDEA: der Beurteilungsbogen mit drei Spalten: MA (blau), VG (orange), Final (Tinte).
+   PICTURE: die Prozessschiene und im Gespräch die Vergleichsskala mit zwei Markern und der finalen Bewertung pro Kriterium.
+   COLOUR and TYPE: weiss, Tinte #101418, gelbes Feld nur für Abweichungen und die finale Gesamtbewertung; Manrope.
+   LAYOUT: eine Spalte bis 1100px, Tabellen stapeln auf dem Telefon, Formulare in einer ruhigen Spalte. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--mute:light-dark(#5b6670,#9aa6b1);
+--line:light-dark(#e2e6ea,#2a323a);--soft:light-dark(#f4f6f8,#171d23);--card:light-dark(#ffffff,#141a20);
+--yel:#ffd84a;--yelink:#101418;
+--emp:light-dark(#2563d9,#6c9bff);--mgr:light-dark(#d4621c,#ff9a57);--ok:light-dark(#1f7a4a,#5fd39a);--warn:light-dark(#a15c00,#ffc266);--bad:light-dark(#b42318,#ff8a80);
+--f:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f);overflow-x:clip}
+a{color:inherit}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(5vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.top b{font-weight:800;font-size:17px;cursor:pointer}.top .sp{flex:1}
+.who{font-size:14px;color:var(--mute)}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px) 80px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:800;letter-spacing:-.02em}
+h2{font-size:22px;line-height:1.2;margin:36px 0 12px;font-weight:700}
+h3{font-size:17px;margin:0 0 6px;font-weight:700}
+.sub{color:var(--mute);margin:0 0 22px}
+.small{font-size:14px;color:var(--mute)}
+.btn{font:600 15px var(--f);min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.danger{background:transparent;color:var(--bad);border-color:var(--bad)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.pill input:focus-visible+span{outline:3px solid var(--emp);outline-offset:2px}
+.rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:8px 0 28px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.st{padding:16px 14px;border-right:1px solid var(--line);background:var(--card)}
+.st:last-child{border-right:0}
+.st .n{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.st .l{font-size:14px;color:var(--mute);margin-top:6px}
+.st.hi{background:var(--yel);color:var(--yelink)}.st.hi .l{color:var(--yelink)}
+.st.on{box-shadow:inset 0 -4px 0 var(--ink)}
+.st.done .n::after{content:" ✓";font-size:20px}
+@media(max-width:700px){.rail{grid-template-columns:minmax(0,1fr)}.st{border-right:0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.st .l{margin:0}.st .n{font-size:24px;order:2}}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+.tbl td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl td.num,.tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.rowlink{cursor:pointer}.tbl tr.rowlink:hover td{background:var(--soft)}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}.chip.y{background:var(--yel);color:var(--yelink)}
+.nowrap{white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card)}
+.card.emp{border-top:4px solid var(--emp)}.card.mgr{border-top:4px solid var(--mgr)}.card.hr{border-top:4px solid var(--ink)}
+.kv{display:grid;grid-template-columns:11em minmax(0,1fr);gap:4px 12px;font-size:15px;margin:10px 0 14px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+@media(max-width:500px){.kv{grid-template-columns:minmax(0,1fr)}.kv dd{margin-bottom:6px}}
+.note{background:var(--soft);border-radius:12px;padding:14px 16px;font-size:15px}
+.note.y{background:var(--yel);color:var(--yelink)}
+.note ol,.note ul{margin:6px 0 0;padding-left:20px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--mute)}
+details.info{border:1px solid var(--line);border-radius:12px;padding:0 16px;margin:12px 0}
+details.info summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:44px}
+.scale{width:100%;border-collapse:collapse;font-size:14.5px;margin-bottom:14px}
+.scale td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.scale td:first-child{font-weight:800;width:3.5em}
+.form{max-width:780px}
+.sec{border-top:1px solid var(--line);padding-top:22px;margin-top:30px}
+.sec>h2{margin-top:0}
+.sec h3.mod{margin:26px 0 4px;font-size:18px}
+.q{margin:0 0 28px;border:0;padding:0}
+.q>.lab,.q>legend{font-weight:700;display:block;margin-bottom:6px;padding:0}
+.q .req{color:var(--bad)}
+.q.miss>legend,.q.miss>.lab{color:var(--bad)}
+.q.miss textarea.c{border-color:var(--bad)}
+.lines{list-style:none;margin:0 0 10px;padding:0;font-size:14.5px;display:grid;gap:4px}
+.lines li{padding-left:7.5em;text-indent:-7.5em}
+.lines b{display:inline-block;width:7.5em;text-indent:0;font-weight:700}
+.lines li.up{color:var(--mute)}
+.lines li.up b::after{content:" ↑";font-weight:500}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{position:relative;cursor:pointer}
+.pill input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pill span{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;min-height:48px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--card)}
+.pill span small{font-weight:500;font-size:11.5px;color:var(--mute);line-height:1.2;text-align:center;max-width:100px}
+.pill input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pill input:checked+span small{color:var(--bg)}
+.pill input:disabled+span{cursor:default}
+.pills.mgr .pill input:checked+span{background:var(--mgr);border-color:var(--mgr);color:#fff}
+.pills.emp .pill input:checked+span{background:var(--emp);border-color:var(--emp);color:#fff}
+.pills.mgr .pill input:checked+span small,.pills.emp .pill input:checked+span small{color:#fff}
+input[type=text],input[type=date],input[type=datetime-local],input[type=search],input[type=number],select,textarea{font:16px var(--f);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
+textarea{min-height:88px;resize:vertical;line-height:1.5}
+textarea.c{min-height:56px;margin-top:8px;font-size:15px}
+.field{display:grid;gap:6px;margin-bottom:16px}
+.field>label,.field>.lab{font-weight:600;font-size:15px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+@media(max-width:600px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.picker{position:relative}
+.menu{position:absolute;left:0;right:0;top:100%;z-index:4;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:4px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow:hidden}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;font:15px var(--f);color:var(--ink);background:none;border:0;padding:10px 12px;min-height:44px;cursor:pointer}
+.menu button:hover,.menu button:focus{background:var(--soft)}
+.menu img{width:26px;height:26px;border-radius:50%}
+.savebar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;margin-top:30px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:3}
+.saved{font-size:14px;color:var(--mute)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin:6px 0 4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+.cmp{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 9.5em;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+@media(max-width:760px){.cmp{grid-template-columns:minmax(0,1fr) 9em}.cmp .trk{grid-column:1/-1;order:3}}
+.cmp .ql{font-weight:700;font-size:15px}
+.cmp .ql .chip{margin-top:4px}
+.cmp details{font-size:14px;font-weight:400;margin-top:4px}
+.cmp details summary{cursor:pointer;color:var(--mute)}
+.trk{position:relative;height:72px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:10px;background:var(--soft)}
+.trk span{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);border-right:1px solid var(--line)}
+.trk span:last-child{border-right:0}
+.trk span.fin{background:var(--ink);color:var(--bg);font-weight:800;border-radius:6px;margin:22px 6px}
+.mk{position:absolute;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;font:700 10px/24px var(--f);text-align:center;color:#fff;font-style:normal}
+.mk.e{top:3px;background:var(--emp)}.mk.m{bottom:3px;background:var(--mgr);border-radius:6px}
+.fincell{display:grid;gap:4px}.fincell label{font-size:12.5px;color:var(--mute);font-weight:600}
+.fincell .val{font-size:22px;font-weight:800;text-align:center;border:2px solid var(--ink);border-radius:10px;padding:4px}
+.cmts{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:14.5px;margin-top:-4px}
+@media(max-width:700px){.cmts{grid-template-columns:minmax(0,1fr)}}
+.cmts p{margin:0;padding:8px 12px;border-radius:8px;background:var(--soft);border-left:3px solid var(--emp);white-space:pre-wrap}
+.cmts p.m{border-left-color:var(--mgr)}
+.cmts p b{display:block;font-size:12.5px;color:var(--mute)}
+.selfrow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 9.5em;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+@media(max-width:760px){.selfrow{grid-template-columns:minmax(0,1fr) auto}.selfrow .trk{grid-column:1/-1;order:3}}
+.txtblk{margin:14px 0 4px}
+.txtblk b{display:block;font-size:14px;margin-bottom:4px}
+.txtblk div{border-radius:10px;padding:12px 14px;background:var(--soft);white-space:pre-wrap;font-size:15px;border-left:3px solid var(--emp)}
+.notes{margin-top:16px}
+.notes label{font-weight:700;font-size:14px;display:block;margin-bottom:6px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:10px 0 8px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi .n{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:13.5px;color:var(--mute);margin-top:6px}
+.kpi.y{background:var(--yel);color:var(--yelink);border-color:var(--yel)}.kpi.y .l{color:var(--yelink)}
+.kpi.e .n{color:var(--emp)}.kpi.m .n{color:var(--mgr)}
+.agr td{vertical-align:top}
+.agr input,.agr select{min-height:40px;padding:8px 10px}
+.check{display:flex;gap:10px;align-items:flex-start;margin:10px 0;cursor:pointer}
+.check input{width:22px;height:22px;flex:none;margin-top:2px}
+.radios{display:flex;gap:8px;flex-wrap:wrap}
+.mail{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;background:var(--soft)}
+.mail pre{white-space:pre-wrap;font:14px/1.5 var(--f);margin:8px 0;max-height:260px;overflow:auto}
+.demo{background:var(--yel);color:var(--yelink);font-size:14px;padding:8px max(5vw,16px);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.demo select{width:auto;min-height:36px;padding:4px 8px;background:#fff;color:#101418}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:20;max-width:90vw}
+.back{display:inline-block;margin-bottom:14px;font-size:15px;color:var(--mute);cursor:pointer;background:none;border:0;font-family:var(--f);padding:6px 0}
+.back:hover{color:var(--ink)}
+.confirm{border:1px solid var(--bad);border-radius:12px;padding:14px;margin-top:12px}
+.bonus td{padding:8px 10px}
+.bonus tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.mk{transition:left .3s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="demo" hidden></div>
+<header class="top"><b data-go="">Feedbackgespräche</b><span class="sp"></span><span class="who" id="who"></span></header>
+<main class="wrap" id="app">
+  <h1>Feedbackgespräche Shop und Werkstatt</h1>
+  <p class="sub">Selbsteinschätzung, Einschätzung der Vorgesetzten, gemeinsames Gespräch mit finaler Bewertung und unterschriebenes Protokoll.</p>
+  <p class="small" id="loading">Daten werden geladen …</p>
+</main>
+<script>
+{
+/* ---------- Konfiguration (gemäss Vorlage «Feedbackgespräch Shop & Werkstatt») ---------- */
+const APP_URL='https://claude.ai/artifact/FgnGAqyeHLvqStcRpTxJtA';
+const BONUS_TARGET=2400;
+const AREAS={shop:'Shop',ws:'Werkstatt',both:'Shop und Werkstatt'};
+const LEVELS={jun:'Junior',fk:'Fachkraft',sr:'Senior / Werkstattleiter'};
+const LEVEL_INFO={jun:'bis ca. 2 Jahre Berufserfahrung, Quereinsteiger/innen. Arbeitet nach Anleitung sorgfältig und zuverlässig, lernt Abläufe und Sortiment kennen und fragt bei Unklarheiten nach.',
+ fk:'ca. 2–5 Jahre Berufserfahrung inkl. Lehre EFZ. Erledigt Standardaufgaben vollständig selbständig, teilt Wissen im Team und bringt Verbesserungen ein.',
+ sr:'ab ca. 5 Jahren und/oder Zusatzverantwortung. Löst komplexe Fälle, gibt Fachwissen aktiv weiter, führt Neue und Lernende ein und übernimmt Verantwortung über die eigene Arbeit hinaus.'};
+const PERF=[[5,'Anforderungen weit übertroffen','Übertrifft die Erwartungen der eigenen Erfahrungsstufe deutlich und dauerhaft, ist Vorbild für andere.'],
+ [4,'Anforderungen übertroffen','Übertrifft die Erwartungen der eigenen Erfahrungsstufe in wesentlichen Punkten.'],
+ [3,'Anforderungen voll erfüllt','Erfüllt die Erwartungen der eigenen Erfahrungsstufe vollständig. Das ist die erwartete Leistung.'],
+ [2,'Anforderungen teilweise erfüllt','Erfüllt die Erwartungen der eigenen Erfahrungsstufe nur teilweise, Verbesserung ist nötig.'],
+ [1,'Anforderungen nicht erfüllt','Liegt deutlich unter den Erwartungen der eigenen Erfahrungsstufe, Massnahmen sind nötig.'],
+ [0,'Nicht beurteilbar','Kriterium trifft auf die Funktion nicht zu oder konnte im Zeitraum nicht beobachtet werden.']];
+const PERF_SHORT={1:'nicht erfüllt',2:'teilweise erfüllt',3:'voll erfüllt',4:'übertroffen',5:'weit übertroffen',0:'n.b.'};
+const AGREE=[[1,'trifft nicht zu'],[2,'trifft eher nicht zu'],[3,'teils-teils'],[4,'trifft eher zu'],[5,'trifft voll zu']];
+const LV_LAB={alle:'Alle',fk:'Fachkraft',sr:'Senior',fksr:'Fachkraft, Senior'};
+const MODULES=[
+ {id:'A1',mod:'core',title:'A1 Kernkriterien (für alle)',crit:[
+  {id:'k1',no:1,t:'Kundenorientierung und Beratung',l:[['alle','Begegnet der Kundschaft freundlich und spricht sie aktiv an. Klärt Bedürfnisse, Einsatzzweck und Sonderwünsche. Erklärt verständlich, was gemacht wird und was es kostet.'],['fk','Berät auch bei komplexeren Anliegen selbständig. Bleibt bei Reklamationen ruhig und lösungsorientiert.'],['sr','Übernimmt schwierige Kundensituationen und Eskalationen. Ist Vorbild im Kundenkontakt.']]},
+  {id:'k2',no:2,t:'Teamwork und Kommunikation',l:[['alle','Hilft ohne Aufforderung. Gibt Informationen vollständig weiter (Übergaben, Kundenabsprachen). Spricht Probleme offen und sachlich an. Fragt bei Unklarheiten nach.'],['fksr','Teilt Fachwissen im Team und bringt Verbesserungsvorschläge ein. Fördert die Zusammenarbeit zwischen Shop, Büro und Werkstatt.']]},
+  {id:'k3',no:3,t:'Zuverlässigkeit und Flexibilität',l:[['alle','Hält Absprachen, Termine und Fristen ein und ist pünktlich. Zeigt Flexibilität und Einsatzbereitschaft, z. B. in der Hochsaison.'],['fk','Plant die eigene Arbeit so, dass Zusagen an die Kundschaft eingehalten werden.'],['sr','Übernimmt bei Engpässen Verantwortung für die Koordination im Team.']]},
+  {id:'k4',no:4,t:'Fachkompetenz und Lernbereitschaft',l:[['alle','Beherrscht die Grundlagen und kennt das Hauptsortiment. Lernt aktiv dazu und wendet Gelerntes an. Hält sich bei neuen Technologien (z. B. E-Bike-Systeme) auf dem Laufenden.'],['fk','Ermittelt Einsatzzweck und Grösse des Fahrrads für die Kundschaft sicher. Verfügt über breites Fachwissen.'],['sr','Hat vertieftes Wissen in mindestens einem Spezialgebiet. Ist Ansprechperson für knifflige Fälle und bringt neues Wissen ins Team.']]},
+  {id:'k5',no:5,t:'Arbeitsqualität und Selbständigkeit',l:[['alle','Arbeitet sorgfältig und hält Vorgaben ein. Kennt die Grenzen der eigenen Entscheidungskompetenz und holt rechtzeitig Hilfe.'],['fk','Arbeitet selbständig und speditiv, setzt Prioritäten. Nacharbeit und Reklamationen sind selten. Erkennt Aufwand und Ertrag.'],['sr','Findet Lösungen für komplexe Probleme. Prüft die Arbeit weniger erfahrener Kolleginnen und Kollegen.']]},
+  {id:'k6',no:6,t:'Ordnung, Organisation und Sicherheit',l:[['alle','Hält Arbeitsplatz und Werkzeug in Ordnung. Hält Sicherheitsvorgaben ein (z. B. Umgang mit Akkus) und geht sorgfältig mit Material und Kundeneigentum um. Arbeitet strukturiert und organisiert die eigenen Abläufe selbständig.'],['fksr','Achtet auf Ordnung und Sicherheit im ganzen Bereich und schlägt Verbesserungen der Abläufe vor.']]}]},
+ {id:'A2',mod:'ws',title:'A2 Modul Werkstatt',crit:[
+  {id:'k7',no:7,t:'Reparatur und Service',l:[['alle','Arbeitet nach Herstellervorgaben (z. B. Drehmomente, Einstellwerte) und Anweisungen von Fachkräften und Vorgesetzten.'],['fk','Erledigt Standardreparaturen und Services selbständig in der geplanten Zeit. Führt vor jeder Übergabe die Endkontrolle durch.'],['sr','Löst komplexe Fehlersuchen (z. B. Elektronik, Federung). Kontrolliert Arbeiten weniger erfahrener Mechaniker/innen.']]},
+  {id:'k8',no:8,t:'Auftragsabwicklung und Dokumentation',l:[['alle','Erfasst Arbeiten und Material vollständig im System. Erklärt bei der Übergabe, was gemacht wurde.'],['fk','Nimmt Aufträge selbständig entgegen und schätzt Aufwand und Kosten realistisch ein. Informiert die Kundschaft rechtzeitig bei Mehraufwand oder Mehrkosten.'],['sr','Koordiniert bei Bedarf die Werkstattplanung und die Termine.']]},
+  {id:'k9',no:9,t:'Material und Teile',l:[['alle','Meldet fehlende Teile rechtzeitig. Geht sparsam mit Verbrauchsmaterial um.'],['fk','Bestellt Teile selbständig und rechtzeitig.'],['sr','Hat den Lagerbestand im Blick und kennt Alternativen bei Lieferengpässen oder Teuerungen.']]}]},
+ {id:'A3',mod:'shop',title:'A3 Modul Shop',crit:[
+  {id:'k10',no:10,t:'Verkaufsverhalten',l:[['fk','Schlägt passendes Zubehör und Serviceleistungen vor. Fragt nach dem Abschluss, ohne zu drängen. Führt Beratungsverkäufe (z. B. Velokauf mit Probefahrt) selbständig zum Abschluss.'],['sr','Berät bei hochwertigen und komplexen Käufen (z. B. E-Bike, Anpassungen) und unterstützt andere im Verkauf.']]},
+  {id:'k11',no:11,t:'Fläche und Ware',l:[['fk','Hält die Präsentation ordentlich. Preise und Beschriftungen sind korrekt. Ware wird zeitnah angenommen und aufgefüllt.'],['sr','Plant saisonale Umgestaltungen und erkennt Lücken im Sortiment.']]},
+  {id:'k12',no:12,t:'Kasse und Administration',l:[['fk','Hält Kassen- und Abrechnungsprozesse korrekt ein (Belege, Zahlungsarten, Tagesabschluss). Erfasst Garantie- und Retourenfälle vollständig. Wickelt Garantie- und Retourenfälle selbständig mit den Lieferanten ab.'],['sr','Ist Ansprechperson bei Unklarheiten an der Kasse und in der Administration.']]}]}
+];
+const PARTS=[
+ {id:'B',title:'Teil B – Rückmeldung an die/den Vorgesetzte/n',items:[
+  {id:'b1',t:'Meine/mein Vorgesetzte/r gibt mir klare Aufträge und Prioritäten.'},
+  {id:'b2',t:'Ich erhalte regelmässig und konstruktiv Feedback zu meiner Arbeit.'},
+  {id:'b3',t:'Bei Fragen und Problemen ist meine/mein Vorgesetzte/r erreichbar und unterstützt mich.'},
+  {id:'b4',t:'Ich werde rechtzeitig über Wichtiges informiert (z. B. Planung, Änderungen).'},
+  {id:'b5',t:'Alle im Team werden fair und respektvoll behandelt.'},
+  {id:'b6',t:'Meine Entwicklung wird gefördert.'}],
+  texts:[{id:'b_gut',t:'Was schätze ich an der Zusammenarbeit besonders?'},{id:'b_anders',t:'Was würde mir helfen bzw. was sollte meine/mein Vorgesetzte/r anders machen?'}],
+  hint:'Wer ein Thema lieber nicht im Beisein der/des Vorgesetzten ansprechen möchte, kann sich jederzeit separat an HR wenden.'},
+ {id:'C',title:'Teil C – Rückmeldung an die Firma',items:[
+  {id:'c1',t:'Werkzeug, Arbeitsmittel und Infrastruktur sind ausreichend und in gutem Zustand.'},
+  {id:'c2',t:'Die Abläufe zwischen Shop, Werkstatt und Büro funktionieren gut.'},
+  {id:'c3',t:'Einsatzplanung und Arbeitszeiten sind fair und rechtzeitig bekannt.'},
+  {id:'c4',t:'Ich werde ausreichend über Entwicklungen bei Eitzinger Sports informiert.'},
+  {id:'c5',t:'Die Weiterbildungsmöglichkeiten (z. B. Herstellerschulungen) sind ausreichend.'}],
+  texts:[{id:'c_gut',t:'Was läuft im Betrieb gut?'},{id:'c_verb',t:'Was sollten wir verbessern? Ideen und Vorschläge:'}]},
+ {id:'D',title:'Teil D – Arbeitszufriedenheit',items:[
+  {id:'d1',t:'Ich bin mit meinen Aufgaben zufrieden.'},
+  {id:'d2',t:'Meine Arbeitsbelastung ist angemessen.'},
+  {id:'d3',t:'Ich fühle mich im Team wohl.'},
+  {id:'d4',t:'Meine Arbeit wird wertgeschätzt.'},
+  {id:'d5',t:'Insgesamt bin ich mit meiner Arbeitssituation zufrieden.',key:true}],
+  texts:[{id:'d_motiv',t:'Was motiviert mich bei der Arbeit besonders?'},{id:'d_belast',t:'Was belastet mich?'},{id:'d_entw',t:'Welche Entwicklungs- oder Weiterbildungswünsche habe ich?'}]}
+];
+const STAGES=['Eingeladen','Formulare abgegeben','Gespräch','Unterschriften','Abgeschlossen'];
+
+/* ---------- Hilfen ---------- */
+const $=s=>document.querySelector(s);
+const app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr=()=>ds(new Date());
+const parseD=s=>{const [y,m,d]=String(s).slice(0,10).split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return ds(d)};
+const nextWorkday=n=>{const d=new Date();d.setDate(d.getDate()+n);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);return ds(d)};
+const minusWorkdays=(s,n)=>{const d=parseD(s);while(n>0){d.setDate(d.getDate()-1);if(d.getDay()!==0&&d.getDay()!==6)n--}return ds(d)};
+const fd=s=>{if(!s)return '–';const [y,m,d]=String(s).slice(0,10).split('-');return d+'.'+m+'.'+y};
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const fdt=s=>{if(!s)return '–';const [dp,tp]=String(s).split('T');return WD[parseD(dp).getDay()]+', '+fd(dp)+(tp?', '+tp.slice(0,5)+' Uhr':'')};
+const fts=iso=>{if(!iso)return '–';const d=new Date(iso);return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear()+', '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+const defPeriod=()=>{const d=new Date();return (d.getMonth()<6?'1. Halbjahr ':'2. Halbjahr ')+d.getFullYear()};
+const overdue=due=>due&&due<todayStr();
+const n1=x=>x==null?'–':x.toFixed(1);
+const pct=x=>x==null?'–':(Math.round(x*10)/10).toString()+' %';
+const chf=x=>'CHF '+Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g,"’");
+let toastT;function toast(t){let el=$('.toast');if(!el){el=document.createElement('div');el.className='toast';el.setAttribute('role','status');document.body.append(el)}el.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>el.remove(),2600)}
+async function sha(str){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(let i=0;i<str.length;i++)h=(h*33^str.charCodeAt(i))>>>0;return 'djb2-'+h.toString(16)}}
+let chain=Promise.resolve();
+const write=fn=>(chain=chain.then(fn).catch(e=>{console.error(e);toast(e&&e.code==='quota_exceeded'?'Speicher voll. Bitte HR informieren.':'Speichern fehlgeschlagen. Bitte erneut versuchen.');throw e}));
+/* Kriterien je nach Funktion */
+const modsFor=area=>MODULES.filter(m=>m.mod==='core'||(m.mod==='ws'&&(area==='ws'||area==='both'))||(m.mod==='shop'&&(area==='shop'||area==='both')));
+const critFor=area=>modsFor(area).flatMap(m=>m.crit);
+const applies=(lv,level)=>lv==='alle'||(lv==='fk'&&level!=='jun')||(lv==='sr'&&level==='sr')||(lv==='fksr'&&level!=='jun');
+function avgA(ans,area){const v=critFor(area).map(c=>ans&&ans[c.id]&&ans[c.id].r).filter(x=>x>0);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null}
+function avgFinal(fin,area){const v=critFor(area).map(c=>fin&&Number(fin[c.id])).filter(x=>x>0);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null}
+const factorPers=x=>x==null?null:x<3?0:x<=4?75+25*(x-3):Math.min(125,100+25*(x-4));
+const factorOrg=p=>p==null||p===''||isNaN(p)?null:p<75?0:Math.min(125,Number(p));
+
+/* ---------- Demo-Modus (nur ausserhalb von claude.ai) ---------- */
+function FakeDB(){
+ const store=new Map(),subs=new Set();
+ const notify=()=>setTimeout(()=>subs.forEach(f=>f()));
+ const snap=p=>{const d=store.get(p);return{id:p.split('/').pop(),exists:!!d,data:()=>d?clone(d):undefined,metadata:{fromCache:false,hasPendingWrites:false}}};
+ const merge=(a,b)=>{for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k]}return a};
+ const doc=p=>({path:p,id:p.split('/').pop(),get:async()=>snap(p),
+  set:async d=>{store.set(p,clone(d));notify()},
+  update:async d=>{const c=store.get(p);if(!c)throw{code:'invalid_argument'};merge(c,clone(d));notify()},
+  delete:async()=>{store.delete(p);notify()},
+  onSnapshot:n=>{const f=()=>n(snap(p));subs.add(f);setTimeout(f);return()=>subs.delete(f)},
+  collection:c=>coll(p+'/'+c)});
+ const coll=p=>{const depth=p.split('/').length+1;const list=()=>{const docs=[...store.keys()].filter(k=>k.startsWith(p+'/')&&k.split('/').length===depth).sort().map(snap);return{docs,size:docs.length,empty:!docs.length,docChanges:()=>[],metadata:{fromCache:false}}};
+  const q={path:p,get:async()=>list(),onSnapshot:n=>{const f=()=>n(list());subs.add(f);setTimeout(f);return()=>subs.delete(f)},where:()=>q,orderBy:()=>q,limit:()=>q,doc:id=>doc(p+'/'+(id||rid()))};return q};
+ return{doc,collection:coll};
+}
+const DEMO_PEOPLE={u_hr:{name:'Sandra Keller',email:'sandra.keller@example.ch',hr:true},u_emp:{name:'Luca Meier',email:'luca.meier@example.ch'},u_mgr:{name:'Anna Brunner',email:'anna.brunner@example.ch'},u_emp2:{name:'Nina Graf',email:'nina.graf@example.ch'}};
+let demoMe='u_hr';
+function FakeUser(){
+ const prof=id=>{const p=DEMO_PEOPLE[id];return{id,name:p?p.name:'',email:p?p.email:null,avatarUrl:'',color:'#888',isMe:id===demoMe,guest:false,roles:null}};
+ return{me:async()=>({...prof(demoMe),isOwner:!!DEMO_PEOPLE[demoMe].hr,canEdit:!!DEMO_PEOPLE[demoMe].hr}),
+  id:async()=>demoMe,profiles:async ids=>Object.fromEntries([].concat(ids).map(i=>[i,prof(i)])),
+  search:async q=>Object.keys(DEMO_PEOPLE).filter(i=>DEMO_PEOPLE[i].name.toLowerCase().includes(q.toLowerCase())).map(prof),
+  isOwner:async()=>!!DEMO_PEOPLE[demoMe].hr,canEdit:async()=>!!DEMO_PEOPLE[demoMe].hr,can:async()=>true};
+}
+async function seedDemo(db){
+ const A=(ids,vals,cm)=>Object.fromEntries(ids.map((id,i)=>[id,{r:vals[i],c:(cm&&cm[i])||''}]));
+ const ws=['k1','k2','k3','k4','k5','k6','k7','k8','k9'];
+ const emp={...A(ws,[4,4,5,3,4,3,4,4,3],['','','Habe im Mai drei Wochen lang Samstagsdienste übernommen, als zwei Kollegen ausfielen.','Bosch-Schulung besucht, Shimano Steps noch unsicher.','','','','','']),
+  ...A(['b1','b2','b3','b4','b5','b6'],[4,2,4,3,5,3],['','Feedback gibt es fast nur, wenn etwas schiefläuft.']),b_gut:{t:'Ich kann bei Fragen jederzeit kommen.'},b_anders:{t:'Kurzes Feedback auch zwischendurch, nicht nur im Gespräch.'},
+  ...A(['c1','c2','c3','c4','c5'],[3,2,4,3,4],['Montageständer 2 wackelt seit Monaten.','Übergaben vom Shop an die Werkstatt sind oft unvollständig.']),c_gut:{t:'Gutes Teamklima, viel Abwechslung.'},c_verb:{t:'Auftragsblatt mit Pflichtfeldern für Kundenwünsche.'},
+  ...A(['d1','d2','d3','d4','d5'],[4,2,5,3,4],['','Im Frühling sehr viele Überstunden.']),d_motiv:{t:'Knifflige Fehlersuchen an E-Bikes.'},d_belast:{t:'Hochsaison mit zu wenig Personal.'},d_entw:{t:'Weiterbildung Federungsservice (Fox, RockShox).'}};
+ const mgr=A(ws,[4,3,5,3,4,2,4,2,3],['','Gibt Kundenabsprachen bei der Übergabe teils nicht weiter (z. B. Auftrag 2318).','Hat im Mai Samstagsdienste übernommen, sehr verlässlich.','','','Werkzeugwand oft unaufgeräumt, Akkus zweimal falsch gelagert.','','Arbeitszeiten werden oft erst Tage später erfasst, Mehrkosten nicht angekündigt (Auftrag 2290).','']);
+ const t=new Date().toISOString(),per=defPeriod();
+ const mk=(id,e,area,level,dd,meet,extra)=>({id,period:per,empId:e,mgrId:'u_mgr',hrId:'u_hr',area,level,dueEmp:dd,dueMgr:dd,meetingAt:meet,createdAt:t,status:'open',notes:{},final:{},agree:[],remarks:{},...extra});
+ const m1=nextWorkday(5)+'T14:00',m2=nextWorkday(16)+'T09:30';
+ const prevAgree=[{what:'Herstellerschulung Bosch eBike Systems besuchen',who:'Luca Meier',until:'2026-09-30'},{what:'Übergabe-Checkliste in der Werkstatt einführen',who:'Anna Brunner',until:'2026-08-31'}];
+ const prevProt={period:'1. Halbjahr 2026',empId:'u_emp',mgrId:'u_mgr',hrId:'u_hr',area:'ws',level:'fk',meetingAt:'2026-06-25T14:00',emp:{},mgr:{},final:{k1:4,k2:3,k3:4,k4:3,k5:4,k6:3,k7:4,k8:3,k9:3},notes:{},agree:prevAgree,remarks:{},levelNext:'',avg:{ma:3.6,vg:3.4,final:3.4},finalizedAt:'2026-06-25T15:20:00.000Z'};
+ const sg=(n)=>({name:n,at:'2026-06-25T15:30:00.000Z',hash:'demo'});
+ await db.doc('reviews/demo0').set({...mk('demo0','u_emp','ws','fk','2026-06-18','2026-06-25T14:00'),period:'1. Halbjahr 2026',createdAt:'2026-06-01T08:00:00.000Z',status:'done',protocol:prevProt,hash:'demo',empSign:sg('Luca Meier'),mgrSign:sg('Anna Brunner'),signHR:sg('Sandra Keller')});
+ await db.doc('reviews/demo1').set(mk('demo1','u_emp','ws','fk',minusWorkdays(m1.slice(0,10),3),m1));
+ await db.doc('reviews/demo2').set(mk('demo2','u_emp2','shop','jun',minusWorkdays(m2.slice(0,10),3),m2));
+ for(const r of ['demo1','demo2']){const d=(await db.doc('reviews/'+r).get()).data();
+  const base={rid:r,period:d.period,empId:d.empId,mgrId:d.mgrId,hrId:'u_hr',area:d.area,level:d.level,meetingAt:d.meetingAt,due:d.dueEmp};
+  await db.doc(`inbox/${d.empId}/tasks/${r}-self`).set({...base,role:'self'});
+  await db.doc(`inbox/u_mgr/tasks/${r}-mgr`).set({...base,role:'mgr'});}
+ await db.doc('answers/u_emp/forms/demo1-self').set({rid:'demo1',role:'self',answers:emp,status:'submitted',submittedAt:t,updatedAt:t});
+ await db.doc('answers/u_mgr/forms/demo1-mgr').set({rid:'demo1',role:'mgr',answers:mgr,status:'submitted',submittedAt:t,updatedAt:t});
+}
+
+/* ---------- Zustand ---------- */
+let DB,U,demo=false;
+const S={me:null,meName:'',isHR:false,reviews:{},tasks:{},st:{},prof:{},unsub:[],myForms:{},mySig:{}};
+const nm=id=>(S.prof[id]&&S.prof[id].name)||'Unbekannte Person';
+const first=id=>nm(id).split(' ')[0];
+async function P(ids){ids=[...new Set(ids.filter(Boolean))];if(!ids.length)return;try{Object.assign(S.prof,await U.profiles(ids))}catch(e){}}
+const formPath=(uid,r,role)=>`answers/${uid}/forms/${r}-${role}`;
+const sigPath=(uid,r)=>`answers/${uid}/signatures/${r}`;
+async function getData(path){try{const s=await DB.doc(path).get();return s.exists?clone(s.data()):null}catch(e){return null}}
+const taskPath=(r,role)=>`inbox/${role==='self'?r.empId:r.mgrId}/tasks/${r.id}-${role}`;
+async function loadStatus(r){
+ const [fe,fm,se,sm]=await Promise.all([getData(formPath(r.empId,r.id,'self')),getData(formPath(r.mgrId,r.id,'mgr')),getData(sigPath(r.empId,r.id)),getData(sigPath(r.mgrId,r.id))]);
+ S.st[r.id]={fe,fm};
+ if(r.protocol){const upd={};
+  if(se&&se.hash===r.hash&&!r.empSign)upd.empSign={name:se.name,at:se.at,hash:se.hash,remark:se.remark||''};
+  if(sm&&sm.hash===r.hash&&!r.mgrSign)upd.mgrSign={name:sm.name,at:sm.at,hash:sm.hash,remark:sm.remark||''};
+  if(Object.keys(upd).length){Object.assign(r,upd);if(r.signHR&&r.empSign&&r.mgrSign)upd.status='done';
+   write(async()=>{await DB.doc('reviews/'+r.id).update(upd);const tu={...upd};delete tu.status;
+    for(const ro of ['self','mgr'])await DB.doc(taskPath(r,ro)).update(tu).catch(()=>{})}).catch(()=>{});}}
+ return S.st[r.id];
+}
+const allSigned=r=>!!(r.signHR&&r.empSign&&r.mgrSign);
+function stage(r){const s=S.st[r.id]||{};
+ if(allSigned(r))return 4;if(r.protocol)return 3;
+ if(s.fe?.status==='submitted'&&s.fm?.status==='submitted')return 2;return 0;}
+const fstat=(f,due)=>!f?(overdue(due)?'<span class="chip bad">Überfällig</span>':'<span class="chip">Offen</span>'):f.status==='submitted'?'<span class="chip ok">Abgegeben</span>':(overdue(due)?'<span class="chip bad">Entwurf, überfällig</span>':'<span class="chip warn">Entwurf</span>');
+const prevReview=r=>Object.values(S.reviews).filter(x=>x.id!==r.id&&x.empId===r.empId&&x.protocol&&(x.protocol.finalizedAt||'')<(r.createdAt||'9')).sort((a,b)=>(b.protocol.finalizedAt||'').localeCompare(a.protocol.finalizedAt||''))[0];
+
+/* ---------- Routing ---------- */
+let current='';
+function go(h){if(location.hash==='#'+h)route();else location.hash=h}
+window.addEventListener('hashchange',route);
+function route(){
+ const h=location.hash.slice(1);current=h;window.scrollTo(0,0);let m;
+ meet=null;formCtx=null;
+ if(!h)return S.isHR?viewHR():viewHome();
+ if(h==='neu'&&S.isHR)return viewNew();
+ if((m=h.match(/^r-([a-z0-9]+)$/))&&S.isHR)return viewReview(m[1]);
+ if(m=h.match(/^f-([a-z0-9]+)-(self|mgr)$/))return viewForm(m[1],m[2]);
+ if((m=h.match(/^v-([a-z0-9]+)-(self|mgr)$/))&&S.isHR)return viewAnswers(m[1],m[2]);
+ if((m=h.match(/^g-([a-z0-9]+)$/))&&S.isHR)return viewMeeting(m[1]);
+ if(m=h.match(/^p-([a-z0-9]+)$/))return viewProtocol(m[1]);
+ return S.isHR?viewHR():viewHome();
+}
+function refresh(){if(!current)route()}
+
+/* ---------- Startseite Mitarbeitende / Vorgesetzte ---------- */
+async function loadMine(){
+ await Promise.all(Object.values(S.tasks).map(async t=>{
+  S.myForms[t.rid+'-'+t.role]=await getData(formPath(S.me,t.rid,t.role));
+  if(t.protocol)S.mySig[t.rid]=await getData(sigPath(S.me,t.rid));}));
+}
+function taskCards(){
+ const ts=Object.values(S.tasks).sort((a,b)=>(a.due||'').localeCompare(b.due||''));
+ if(!ts.length)return '<div class="empty">Zurzeit sind keine Formulare für Sie offen. Sobald HR Sie zu einem Feedbackgespräch einlädt, erscheint es hier.</div>';
+ return '<div class="grid2">'+ts.map(t=>{
+  const isSelf=t.role==='self';const f=S.myForms[t.rid+'-'+t.role];const done=f&&f.status==='submitted'&&!(t.reopened&&t.reopened>f.submittedAt);
+  const signed=S.mySig[t.rid]&&S.mySig[t.rid].hash===t.hash;let action,stat;
+  if(t.protocol){stat=(t.signHR&&t.empSign&&t.mgrSign)?'<span class="chip ok">Abgeschlossen</span>':(!signed?'<span class="chip y">Bitte unterschreiben</span>':'<span class="chip">Unterschrieben</span>');action=`<button class="btn" data-go="p-${esc(t.rid)}">${signed?'Protokoll ansehen':'Protokoll lesen und unterschreiben'}</button>`}
+  else if(done){stat='<span class="chip ok">Abgegeben '+esc(fd(f.submittedAt))+'</span>';action=`<button class="btn ghost" data-go="f-${esc(t.rid)}-${t.role}">Antworten ansehen</button>`}
+  else{stat=f?'<span class="chip warn">Entwurf gespeichert</span>':'<span class="chip">Offen</span>';if(overdue(t.due))stat+=' <span class="chip bad">Frist abgelaufen</span>';action=`<button class="btn" data-go="f-${esc(t.rid)}-${t.role}">${f?'Weiter ausfüllen':'Formular ausfüllen'}</button>`}
+  return `<article class="card ${isSelf?'emp':'mgr'}"><h3>${isSelf?'Ihre Selbsteinschätzung':'Einschätzung von '+esc(nm(t.empId))}</h3>
+  <div class="small">${esc(t.period)} · ${stat}</div>
+  <dl class="kv"><dt>Abgabe bis</dt><dd class="nowrap">${esc(fd(t.due))}</dd><dt>Gespräch</dt><dd>${esc(fdt(t.meetingAt))}</dd><dt>Funktion · Stufe</dt><dd>${esc(AREAS[t.area]||'–')} · ${esc(LEVELS[t.level]||'–')}</dd><dt>${isSelf?'Vorgesetzte/r':'Mitarbeiter/in'}</dt><dd>${esc(nm(isSelf?t.mgrId:t.empId))}</dd></dl>
+  <div class="btns">${action}</div></article>`}).join('')+'</div>';
+}
+function processRail(at){return '<div class="rail">'+STAGES.map((s,i)=>`<div class="st${i===at?' on':''}${at>i?' done':''}"><div class="n">${i+1}</div><div class="l">${esc(s)}</div></div>`).join('')+'</div>'}
+async function viewHome(){
+ await P(Object.values(S.tasks).flatMap(t=>[t.empId,t.mgrId]));await loadMine();
+ if(current!=='')return;
+ app.innerHTML=`<h1>Guten Tag${S.meName?' '+esc(S.meName.split(' ')[0]):''}</h1>
+ <p class="sub">Hier füllen Sie Ihre Formulare für das Feedbackgespräch aus.</p>
+ ${taskCards()}
+ <h2>So läuft das Feedbackgespräch ab</h2>${processRail(-1)}
+ <div class="note">Mitarbeiter/in und Vorgesetzte/r füllen das Formular unabhängig voneinander aus. Bis zum Gespräch sieht die Antworten nur HR. Im Gespräch werden beide Einschätzungen verglichen und pro Kriterium gemeinsam die finale Bewertung festgelegt. Wer ein Thema lieber nicht im Beisein der/des Vorgesetzten ansprechen möchte, kann sich jederzeit separat an HR wenden.</div>`;
+}
+
+/* ---------- HR: Übersicht ---------- */
+async function viewHR(){
+ const rs=Object.values(S.reviews).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
+ await Promise.all([P(rs.flatMap(r=>[r.empId,r.mgrId]).concat(Object.values(S.tasks).flatMap(t=>[t.empId,t.mgrId]))),...rs.map(loadStatus),loadMine()]);
+ if(current!=='')return;
+ const c=[0,0,0,0,0];let openForms=0;
+ rs.forEach(r=>{const s=S.st[r.id]||{};const g=stage(r);c[g]++;if(g<2)openForms+=(s.fe?.status==='submitted'?0:1)+(s.fm?.status==='submitted'?0:1)});
+ const nums=[c[0],openForms,c[2],c[3],c[4]];const labels=['Reviews mit offenen Formularen','Formulare noch ausstehend','Bereit für Gespräch','Warten auf Unterschriften','Abgeschlossen'];
+ const rows=rs.map(r=>{const s=S.st[r.id]||{};const g=stage(r);
+  const miss=[!r.empSign&&'MA',!r.mgrSign&&'VG',!r.signHR&&'HR'].filter(Boolean).join(', ');
+  const chip=g===4?'<span class="chip ok">Abgeschlossen</span>':g===3?`<span class="chip y">Unterschrift fehlt: ${esc(miss)}</span>`:g===2?'<span class="chip y">Bereit für Gespräch</span>':'<span class="chip">Formulare offen</span>';
+  return `<tr class="rowlink" data-go="r-${esc(r.id)}" tabindex="0"><td><b>${esc(nm(r.empId))}</b><div class="small">${esc(AREAS[r.area]||'')} · ${esc(LEVELS[r.level]||'')}</div></td><td>${esc(nm(r.mgrId))}</td><td>${esc(r.period)}</td><td>${r.protocol?'–':fstat(s.fe,r.dueEmp)}</td><td>${r.protocol?'–':fstat(s.fm,r.dueMgr)}</td><td class="nowrap">${esc(fdt(r.meetingAt))}</td><td class="num">${r.protocol&&r.protocol.avg?n1(r.protocol.avg.final):'–'}</td><td>${chip}</td></tr>`}).join('');
+ app.innerHTML=`<div class="btns" style="justify-content:space-between;align-items:flex-end"><div><h1>Feedbackgespräche</h1><p class="sub" style="margin:0">Übersicht für HR · Stand ${esc(fd(todayStr()))}</p></div><button class="btn" data-go="neu">Neues Gespräch planen</button></div>
+ <div style="height:22px"></div><div class="rail">${nums.map((n,i)=>`<div class="st${i===1&&n?' hi':''}"><div class="n">${n}</div><div class="l">${labels[i]}</div></div>`).join('')}</div>
+ ${rs.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Mitarbeiter/in</th><th>Vorgesetzte/r</th><th>Zeitraum</th><th>Selbsteinschätzung</th><th>Einschätzung VG</th><th>Gespräch</th><th class="num">Final Ø</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`:
+ `<div class="empty"><p><b>Noch keine Feedbackgespräche.</b></p><p>Planen Sie das erste Gespräch: Mitarbeiter/in und Vorgesetzte/n wählen, Funktion und Erfahrungsstufe festlegen, Einladungen verschicken.</p><button class="btn" data-go="neu">Neues Gespräch planen</button></div>`}
+ ${Object.keys(S.tasks).length?'<h2>Ihre eigenen Formulare</h2>'+taskCards():''}
+ <h2>Ablauf gemäss Vorlage</h2>
+ <div class="note"><ol>
+  <li><b>Versand (ca. 2 Wochen vorher):</b> HR lädt Mitarbeiter/in und direkte/n Vorgesetzte/n ein und legt den Gesprächstermin fest.</li>
+  <li><b>Ausfüllen (unabhängig voneinander):</b> Mitarbeiter/in füllt Teil A (Spalte MA) sowie die Teile B, C und D aus, die/der Vorgesetzte Teil A (Spalte VG).</li>
+  <li><b>Abgabe (spätestens 3 Arbeitstage vorher):</b> HR sieht beide Formulare. Abweichungen von 2 oder mehr Stufen markiert die App automatisch.</li>
+  <li><b>Gespräch (ca. 60–75 Min.):</b> Zuerst die markierten Abweichungen, dann pro Kriterium die finale Bewertung, danach Teile B–D und die Vereinbarungen.</li>
+  <li><b>Abschluss:</b> Alle drei unterschreiben. Für den persönlichen Bonusanteil gilt nur die finale Bewertung.</li></ol></div>`;
+}
+
+/* ---------- HR: neues Gespräch ---------- */
+function picker(id,label){return `<div class="field"><label for="${id}_q">${label}</label><div class="picker"><input type="search" id="${id}_q" autocomplete="off" placeholder="Name oder E-Mail suchen" data-pick="${id}"><input type="hidden" id="${id}"><div class="menu" id="${id}_m" hidden></div></div></div>`}
+const radios=(name,opts,cur)=>`<div class="pills" role="radiogroup">${Object.entries(opts).map(([k,v])=>`<label class="pill"><input type="radio" name="${name}" id="${name}_${k}" value="${k}" ${cur===k?'checked':''}><span>${esc(v)}</span></label>`).join('')}</div>`;
+let dueTouched=false;
+function viewNew(){
+ dueTouched=false;const mt=nextWorkday(14);
+ app.innerHTML=`<button class="back" data-go="">← Übersicht</button><h1>Neues Feedbackgespräch planen</h1><p class="sub">Die Einladung geht ca. 2 Wochen vor dem Gespräch raus. Abgabe ist spätestens 3 Arbeitstage vorher.</p>
+ <form class="form" id="newf" novalidate>
+  <div class="fgrid">${picker('pe','Mitarbeiter/in')}${picker('pm','Direkte/r Vorgesetzte/r')}</div>
+  <fieldset class="q" style="margin-bottom:16px"><legend>Funktion / Bereich</legend>${radios('area',AREAS,'')}</fieldset>
+  <fieldset class="q" style="margin-bottom:8px"><legend>Erfahrungsstufe <span class="small" style="font-weight:500">(legt die/der Vorgesetzte vorab fest)</span></legend>${radios('level',LEVELS,'')}</fieldset>
+  <p class="small" id="lvlinfo" style="margin-top:0">Lernende werden nicht mit dieser Vorlage beurteilt, sondern mit dem Bildungsbericht.</p>
+  <div class="fgrid">
+   <div class="field"><label for="per">Beurteilungszeitraum</label><input type="text" id="per" value="${esc(defPeriod())}"></div>
+   <div class="field"><label for="mt">Gesprächstermin</label><input type="datetime-local" id="mt" value="${mt}T10:00"></div>
+   <div class="field"><label for="due">Abgabe bis (beide)</label><input type="date" id="due" value="${minusWorkdays(mt,3)}"><span class="small">Standard: 3 Arbeitstage vor dem Gespräch</span></div>
+  </div>
+  <p class="small" id="newerr" role="alert"></p>
+  <div class="btns"><button class="btn" type="submit" id="newsub">Gespräch anlegen</button><button class="btn ghost" type="button" data-go="">Abbrechen</button></div>
+  <p class="small">Die Personen brauchen Zugriff auf diese Seite mit der Berechtigung «Contributor». Teilen Sie die Seite dafür über «Share» auf claude.ai.</p>
+ </form>`;
+}
+async function createReview(){
+ const e=$('#pe').value,m=$('#pm').value,err=$('#newerr');
+ const area=(document.querySelector('input[name=area]:checked')||{}).value,level=(document.querySelector('input[name=level]:checked')||{}).value;
+ const per=$('#per').value.trim(),mt=$('#mt').value,due=$('#due').value;
+ if(!e||!m){err.textContent='Bitte wählen Sie Mitarbeiter/in und Vorgesetzte/n aus der Suche.';return}
+ if(e===m){err.textContent='Mitarbeiter/in und Vorgesetzte/r müssen verschiedene Personen sein.';return}
+ if(!area||!level){err.textContent='Bitte Funktion und Erfahrungsstufe wählen. Sie bestimmen, welche Kriterien und Erwartungen gelten.';return}
+ if(!due||!per||!mt){err.textContent='Bitte Zeitraum, Gesprächstermin und Abgabefrist ausfüllen.';return}
+ $('#newsub').disabled=true;
+ const id=rid(),t=new Date().toISOString();
+ const r={id,period:per,empId:e,mgrId:m,hrId:S.me,area,level,dueEmp:due,dueMgr:due,meetingAt:mt,createdAt:t,status:'open',notes:{},final:{},agree:[],remarks:{}};
+ const base={rid:id,period:per,empId:e,mgrId:m,hrId:S.me,area,level,meetingAt:mt,due};
+ try{await write(async()=>{
+  await DB.doc('reviews/'+id).set(r);
+  await DB.doc(`inbox/${e}/tasks/${id}-self`).set({...base,role:'self'});
+  await DB.doc(`inbox/${m}/tasks/${id}-mgr`).set({...base,role:'mgr'});});
+  S.reviews[id]=r;toast('Gespräch angelegt');go('r-'+id);
+ }catch(x){$('#newsub').disabled=false;err.textContent='Das Gespräch konnte nicht gespeichert werden. Prüfen Sie Ihre Berechtigung und versuchen Sie es erneut.'}
+}
+
+/* ---------- HR: Detail ---------- */
+function mailText(r,role,reminder){
+ const isSelf=role==='self';const to=isSelf?r.empId:r.mgrId;const due=isSelf?r.dueEmp:r.dueMgr;
+ const subj=reminder?`Erinnerung: Feedbackgespräch – Formular bis ${fd(due)}`:(isSelf?`Feedbackgespräch ${r.period}: Ihre Selbsteinschätzung bis ${fd(due)}`:`Feedbackgespräch ${r.period}: Einschätzung von ${nm(r.empId)} bis ${fd(due)}`);
+ const intro=reminder?'Gerne erinnere ich Sie an das Formular für das Feedbackgespräch. Es ist noch nicht abgegeben.':
+  isSelf?`Am ${fdt(r.meetingAt)} findet Ihr Feedbackgespräch mit ${nm(r.mgrId)} und mir statt. Zur Vorbereitung bitte ich Sie, das Formular auszufüllen:\n– Teil A: Selbsteinschätzung Ihrer Leistung (Funktion ${AREAS[r.area]}, Erfahrungsstufe ${LEVELS[r.level]})\n– Teil B: Rückmeldung an Ihre/n Vorgesetzte/n\n– Teil C: Rückmeldung an die Firma\n– Teil D: Arbeitszufriedenheit\nRechnen Sie mit rund 30 Minuten. Bewertungen mit 1, 2 oder 5 begründen Sie bitte mit einem konkreten Beispiel aus dem Beurteilungszeitraum.`:
+  `Am ${fdt(r.meetingAt)} findet das Feedbackgespräch mit ${nm(r.empId)} statt. Zur Vorbereitung bitte ich Sie, Teil A (Leistung) aus Ihrer Sicht auszufüllen. Funktion: ${AREAS[r.area]}, Erfahrungsstufe: ${LEVELS[r.level]}. Bewertungen mit 1, 2 oder 5 begründen Sie bitte mit einem konkreten Beispiel aus dem Beurteilungszeitraum.`;
+ const body=`Guten Tag ${first(to)}
+
+${intro}
+
+Bitte füllen Sie das Formular bis ${fd(due)} aus:
+${APP_URL}
+
+Ihre Antworten sind vertraulich. Bis zum Gespräch sieht sie nur HR, ${isSelf?nm(r.mgrId):nm(r.empId)} nicht. Im Gespräch vergleichen wir beide Einschätzungen und legen die finale Bewertung gemeinsam fest.
+
+Freundliche Grüsse
+${S.meName}`;
+ return{to:(S.prof[to]&&S.prof[to].email)||'',subj,body};
+}
+function mailBox(r,role,reminder){
+ const m=mailText(r,role,reminder);const k=role+(reminder?'r':'');
+ const href='mailto:'+encodeURIComponent(m.to)+'?subject='+encodeURIComponent(m.subj)+'&body='+encodeURIComponent(m.body);
+ return `<div class="mail" id="mail_${k}"><div class="small">An: <span style="user-select:all">${esc(m.to||'(E-Mail-Adresse nicht verfügbar)')}</span><br>Betreff: <span class="subj" style="user-select:all">${esc(m.subj)}</span></div><pre id="mailbody_${k}">${esc(m.body)}</pre>
+ <div class="btns"><button class="btn ghost sm" data-copy="${k}" type="button">Text kopieren</button><a class="btn ghost sm" href="${esc(href)}">Im Mailprogramm öffnen</a>${reminder?'':`<button class="btn ghost sm" type="button" data-sent="${role}">Als versendet markieren</button>`}</div></div>`;
+}
+function bonusHTML(r){
+ const p=r.protocol;const b=r.bonus||{};const fin=p.avg&&p.avg.final;
+ const other=b.other===''||b.other==null?null:Number(b.other);
+ const pers=other!=null&&fin!=null?Math.round((fin+other)/2*100)/100:fin;
+ const fp=factorPers(pers),fo=factorOrg(b.org===''||b.org==null?null:Number(b.org));const target=Number(b.target||BONUS_TARGET);
+ const tot=fp!=null&&fo!=null?.6*fp+.4*fo:null;
+ return `<h2>Bonusberechnung</h2><p class="small">Nur für HR. Wird nach Ablauf der Bonusperiode ausgefüllt. Die Betriebsziele legt die Geschäftsleitung fest, sie werden im Gespräch nicht verhandelt.</p>
+ <div class="fgrid" style="max-width:780px">
+  <div class="field"><label for="bo_other">Finale Gesamtbewertung des anderen Halbjahres (optional)</label><input type="number" step="0.1" min="1" max="5" id="bo_other" data-bonus="other" value="${esc(b.other??'')}"></div>
+  <div class="field"><label for="bo_org">Jahres-Betriebsziele erreicht (%)</label><input type="number" step="1" min="0" max="200" id="bo_org" data-bonus="org" value="${esc(b.org??'')}"></div>
+  <div class="field"><label for="bo_target">Bonus-Zielbetrag (CHF)</label><input type="number" step="50" min="0" id="bo_target" data-bonus="target" value="${esc(b.target??BONUS_TARGET)}"></div>
+ </div>
+ <div class="scroll" style="max-width:780px"><table class="tbl bonus"><thead><tr><th>Komponente</th><th class="num">Grundlage</th><th class="num">Gewicht</th><th class="num">Faktor</th><th class="num">Gewicht × Faktor</th></tr></thead><tbody>
+ <tr><td>Persönliche Leistung${other!=null?' (Ø beider Halbjahre)':''}</td><td class="num">${pers==null?'–':String(pers)}</td><td class="num">60 %</td><td class="num">${pct(fp)}</td><td class="num">${fp==null?'–':pct(.6*fp)}</td></tr>
+ <tr><td>Jahres-Betriebsziele</td><td class="num">${b.org!==''&&b.org!=null?esc(b.org)+' %':'–'}</td><td class="num">40 %</td><td class="num">${pct(fo)}</td><td class="num">${fo==null?'–':pct(.4*fo)}</td></tr>
+ <tr class="tot"><td>Total</td><td></td><td class="num">100 %</td><td></td><td class="num">${pct(tot)}</td></tr>
+ <tr class="tot"><td>Auszahlung</td><td colspan="3" class="small">${chf(target)} × ${pct(tot)}</td><td class="num">${tot==null?'–':chf(target*tot/100)}</td></tr></tbody></table></div>
+ <p class="small">Faktor persönliche Leistung: unter 3.0 = 0 %, 3.0 = 75 %, 4.0 = 100 %, 5.0 = 125 %, dazwischen linear. Betriebsziele: unter 75 % = 0 %, 75–125 % linear.</p>`;
+}
+async function viewReview(id){
+ const r=S.reviews[id];if(!r){app.innerHTML='<button class="back" data-go="">← Übersicht</button><div class="empty">Dieses Gespräch gibt es nicht mehr.</div>';return}
+ await Promise.all([P([r.empId,r.mgrId,r.hrId]),loadStatus(r)]);
+ if(current!=='r-'+id)return;
+ const s=S.st[id];const g=stage(r);
+ const side=role=>{const isSelf=role==='self';const f=isSelf?s.fe:s.fm;const due=isSelf?r.dueEmp:r.dueMgr;const sent=isSelf?r.sentEmp:r.sentMgr;const pid=isSelf?r.empId:r.mgrId;const done=f&&f.status==='submitted';
+  return `<article class="card ${isSelf?'emp':'mgr'}"><div class="small">${isSelf?'Mitarbeiter/in · Teil A (MA) und Teile B–D':'Vorgesetzte/r · Teil A (VG)'}</div><h3 style="margin-top:4px">${esc(nm(pid))}</h3>
+  <dl class="kv"><dt>Status</dt><dd>${r.protocol?'<span class="chip ok">Abgegeben</span>':fstat(f,due)}</dd><dt>Abgabe bis</dt><dd>${esc(fd(due))}</dd><dt>Einladung</dt><dd>${sent?'versendet '+esc(fd(sent)):'<span class="chip warn">noch nicht versendet</span>'}</dd>${done?`<dt>Abgegeben</dt><dd>${esc(fts(f.submittedAt))}</dd>`:''}</dl>
+  <div class="btns">${done?`<button class="btn" data-go="v-${esc(id)}-${role}">Antworten ansehen</button>`:''}
+  ${!r.protocol&&!done?`<button class="btn ghost" type="button" data-mail="${role}">${sent?'Einladung erneut anzeigen':'Einladung vorbereiten'}</button>`:''}
+  ${!done&&sent&&!r.protocol?`<button class="btn ghost" type="button" data-mail="${role}r">Erinnerung</button>`:''}
+  ${done&&!r.protocol?`<button class="btn ghost" type="button" data-reopen="${role}">Wieder öffnen</button>`:''}</div>
+  <div id="mailslot_${role}"></div></article>`};
+ const both=s.fe?.status==='submitted'&&s.fm?.status==='submitted';
+ const miss=[!r.empSign&&nm(r.empId),!r.mgrSign&&nm(r.mgrId),!r.signHR&&'HR'].filter(Boolean);
+ app.innerHTML=`<button class="back" data-go="">← Übersicht</button>
+ <h1>${esc(nm(r.empId))}</h1><p class="sub">Feedbackgespräch ${esc(r.period)} · ${esc(fdt(r.meetingAt))} · mit ${esc(nm(r.mgrId))}</p>
+ ${processRail(g)}
+ <div class="card" style="margin-bottom:16px"><div class="fgrid">
+  <div class="field"><label for="ed_area">Funktion / Bereich</label><select id="ed_area" ${r.protocol?'disabled':''}>${Object.entries(AREAS).map(([k,v])=>`<option value="${k}" ${r.area===k?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+  <div class="field"><label for="ed_level">Erfahrungsstufe</label><select id="ed_level" ${r.protocol?'disabled':''}>${Object.entries(LEVELS).map(([k,v])=>`<option value="${k}" ${r.level===k?'selected':''}>${esc(v)}</option>`).join('')}</select></div></div>
+  ${r.protocol?'':'<div class="btns"><button class="btn ghost sm" type="button" id="edsave">Funktion und Stufe speichern</button><span class="small">Bestimmt die Kriterien und Erwartungen im Formular. Nach Möglichkeit vor dem Ausfüllen festlegen.</span></div>'}</div>
+ <div class="grid2">${side('self')}${side('mgr')}</div>
+ <h2>Feedbackgespräch</h2>
+ ${r.protocol?`<div class="note">Protokoll abgeschlossen am ${esc(fts(r.protocol.finalizedAt))}. Finale Gesamtbewertung: <b>${n1(r.protocol.avg&&r.protocol.avg.final)}</b>. ${miss.length?'Unterschrift fehlt noch: '+esc(miss.join(', '))+'.':'Alle drei haben unterschrieben.'}</div><div class="btns" style="margin-top:12px"><button class="btn" data-go="p-${esc(id)}">Protokoll öffnen</button></div>${bonusHTML(r)}`:
+ `<p>${both?'Beide Formulare sind abgegeben. Sie können das Gespräch führen.':'Das Gespräch kann beginnen, sobald beide Formulare abgegeben sind.'}</p><div class="btns"><button class="btn" data-go="g-${esc(id)}" ${both?'':'disabled'}>Gespräch führen</button></div>`}
+ <h2>Gespräch verwalten</h2>
+ <div class="btns"><button class="btn danger" type="button" id="delq">Gespräch löschen</button></div><div id="delslot"></div>`;
+}
+const curId=()=>current.slice(2);
+async function saveMeta(){const id=curId();const r=S.reviews[id];const area=$('#ed_area').value,level=$('#ed_level').value;
+ await write(async()=>{await DB.doc('reviews/'+id).update({area,level});for(const ro of ['self','mgr'])await DB.doc(taskPath(r,ro)).update({area,level})});
+ Object.assign(r,{area,level});toast('Funktion und Stufe gespeichert')}
+async function markSent(role){const id=curId();const k=role==='self'?'sentEmp':'sentMgr';const v=todayStr();
+ await write(()=>DB.doc('reviews/'+id).update({[k]:v}));S.reviews[id][k]=v;toast('Als versendet markiert');viewReview(id)}
+async function reopen(role){const r=S.reviews[curId()];
+ await write(()=>DB.doc(taskPath(r,role)).update({reopened:new Date().toISOString()}));toast('Formular ist wieder zur Bearbeitung offen')}
+async function delReview(){const id=curId();const r=S.reviews[id];
+ await write(async()=>{await DB.doc(taskPath(r,'self')).delete();await DB.doc(taskPath(r,'mgr')).delete();await DB.doc('reviews/'+id).delete()});
+ delete S.reviews[id];toast('Gespräch gelöscht');go('')}
+let bonusT=null;
+function queueBonus(){clearTimeout(bonusT);bonusT=setTimeout(async()=>{const id=curId();const r=S.reviews[id];if(!r)return;
+ const b={other:$('#bo_other').value,org:$('#bo_org').value,target:$('#bo_target').value};
+ await write(()=>DB.doc('reviews/'+id).update({bonus:b}));r.bonus=b;const y=scrollY;await viewReview(id);scrollTo(0,y)},900)}
+
+/* ---------- Formular ---------- */
+function scaleInfo(level){
+ return `<details class="info"><summary>Bewertungsskala Teil A und Erfahrungsstufe</summary>
+ <table class="scale">${PERF.map(([v,l,d])=>`<tr><td>${v||'n.b.'}</td><td><b>${esc(l)}</b><br><span class="small">${esc(d)}</span></td></tr>`).join('')}</table>
+ <p><b>Erfahrungsstufe ${esc(LEVELS[level]||'')}:</b> ${esc(LEVEL_INFO[level]||'')}</p>
+ <p class="small">Bewertet wird immer im Vergleich zur eigenen Stufe. Die Erwartungen bauen aufeinander auf. Punkte einer höheren Stufe (mit ↑ markiert) sind ein Grund für eine 4 oder 5. Bewertet wird das Verhalten im ganzen Zeitraum, nicht nur die letzten Wochen.</p></details>`;
+}
+const linesHTML=(c,level)=>`<ul class="lines">${c.l.map(([lv,tx])=>`<li class="${applies(lv,level)?'':'up'}"><b>${LV_LAB[lv]}</b>${esc(tx)}</li>`).join('')}</ul>`;
+function pillsHTML(name,opts,cur,cls,ro){
+ return `<div class="pills ${cls}">${opts.map(([v,show,l],i)=>`<label class="pill"><input type="radio" name="${name}" id="${name}_${i}" value="${v}" ${cur!=null&&String(cur)===String(v)?'checked':''} ${ro?'disabled':''}><span>${esc(show)}${l?`<small>${esc(l)}</small>`:''}</span></label>`).join('')}</div>`;
+}
+const PERF_OPTS=[1,2,3,4,5].map(v=>[v,v,PERF_SHORT[v]]).concat([[0,'n.b.','nicht beurteilbar']]);
+const AGREE_OPTS=AGREE.map(([v,l])=>[v,v,l]);
+function partAHTML(role,ans,ro,area,level){
+ return `<section class="sec"><h2>Teil A – Persönliche Leistung</h2>
+ <p class="small">${role==='self'?'Ihre Selbsteinschätzung (Spalte MA).':'Ihre Einschätzung als Vorgesetzte/r (Spalte VG).'} Funktion: <b>${esc(AREAS[area])}</b> · Erfahrungsstufe: <b>${esc(LEVELS[level])}</b>. Bewertungen mit 1, 2 oder 5 brauchen mindestens ein konkretes Beispiel.</p>
+ ${scaleInfo(level)}
+ ${modsFor(area).map(m=>`<h3 class="mod">${esc(m.title)}</h3>${m.mod!=='core'?`<p class="small">Gilt, weil die Person ${m.mod==='ws'?'in der Werkstatt':'im Shop'} arbeitet.</p>`:''}
+  ${m.crit.map(c=>{const a=ans[c.id]||{};return `<fieldset class="q" data-q="${c.id}"><legend>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></legend>
+  ${linesHTML(c,level)}${pillsHTML('q_'+c.id,PERF_OPTS,a.r,role==='mgr'?'mgr':'emp',ro)}
+  <textarea class="c" id="q_${c.id}_c" placeholder="Beispiele / Bemerkungen (bei 1, 2 oder 5 Pflicht)" aria-label="Beispiele zu ${esc(c.t)}" ${ro?'readonly':''}>${esc(a.c||'')}</textarea></fieldset>`}).join('')}`).join('')}
+ </section>`;
+}
+function partsBCDHTML(ans,ro){
+ return PARTS.map(p=>`<section class="sec"><h2>${esc(p.title)}</h2><p class="small">Skala: 5 = trifft voll zu · 4 = trifft eher zu · 3 = teils-teils · 2 = trifft eher nicht zu · 1 = trifft nicht zu</p>
+ ${p.items.map(it=>{const a=ans[it.id]||{};return `<fieldset class="q" data-q="${it.id}"><legend>${it.key?'<b>':''}${esc(it.t)}${it.key?'</b>':''} <span class="req" aria-hidden="true">*</span></legend>${pillsHTML('q_'+it.id,AGREE_OPTS,a.r,'emp',ro)}
+ <textarea class="c" id="q_${it.id}_c" placeholder="Bemerkungen (freiwillig)" aria-label="Bemerkungen zu ${esc(it.t)}" ${ro?'readonly':''}>${esc(a.c||'')}</textarea></fieldset>`}).join('')}
+ ${p.texts.map(tx=>`<div class="q"><label class="lab" for="q_${tx.id}">${esc(tx.t)}</label><textarea id="q_${tx.id}" ${ro?'readonly':''}>${esc((ans[tx.id]||{}).t||'')}</textarea></div>`).join('')}
+ ${p.hint?`<div class="note">${esc(p.hint)}</div>`:''}</section>`).join('');
+}
+const formHTML=(role,ans,ro,area,level)=>partAHTML(role,ans,ro,area,level)+(role==='self'?partsBCDHTML(ans,ro):'');
+function collect(role,area){const out={};const rd=id=>{const c=document.querySelector(`input[name="q_${id}"]:checked`);return c?Number(c.value):null};
+ critFor(area).forEach(c=>out[c.id]={r:rd(c.id),c:$('#q_'+c.id+'_c').value});
+ if(role==='self')PARTS.forEach(p=>{p.items.forEach(it=>out[it.id]={r:rd(it.id),c:$('#q_'+it.id+'_c').value});p.texts.forEach(tx=>out[tx.id]={t:$('#q_'+tx.id).value})});
+ return out}
+function missing(role,ans,area){const miss=[];
+ critFor(area).forEach(c=>{const a=ans[c.id]||{};if(a.r==null||([1,2,5].includes(a.r)&&!String(a.c||'').trim()))miss.push(c.id)});
+ if(role==='self')PARTS.forEach(p=>p.items.forEach(it=>{if((ans[it.id]||{}).r==null)miss.push(it.id)}));return miss}
+let formCtx=null,saveT=null;
+async function viewForm(r,role){
+ const t=S.tasks[r+'-'+role];
+ if(!t){app.innerHTML='<button class="back" data-go="">← Zurück</button><div class="empty">Dieses Formular ist Ihnen nicht zugewiesen oder wurde gelöscht.</div>';return}
+ await P([t.empId,t.mgrId]);const f=await getData(formPath(S.me,r,role));
+ if(current!==`f-${r}-${role}`)return;
+ const reopened=t.reopened&&f&&f.submittedAt&&t.reopened>f.submittedAt;
+ const ro=!!(f&&f.status==='submitted'&&!reopened)||!!t.protocol;
+ const isSelf=role==='self';
+ formCtx={r,role,t,f,ro,area:t.area||'both',level:t.level||'fk'};
+ app.innerHTML=`<button class="back" data-go="">← Zurück</button>
+ <h1>${isSelf?'Selbsteinschätzung':'Einschätzung von '+esc(nm(t.empId))}</h1>
+ <p class="sub">Feedbackgespräch ${esc(t.period)} · Abgabe bis ${esc(fd(t.due))} · Gespräch ${esc(fdt(t.meetingAt))} mit ${esc(isSelf?nm(t.mgrId):nm(t.empId))} und HR</p>
+ ${ro?`<div class="note">Abgegeben am ${esc(fts(f&&f.submittedAt))}. Die Antworten sind gesperrt. Für Änderungen wenden Sie sich an HR.</div>`:
+ `<div class="note">${isSelf?`Bitte füllen Sie Teil A (Ihre Selbsteinschätzung) und die Teile B, C und D aus. Bis zum Gespräch sieht Ihre Antworten nur HR, ${esc(nm(t.mgrId))} nicht.`:`Bitte füllen Sie Teil A aus Ihrer Sicht aus. Bis zum Gespräch sieht Ihre Einschätzung nur HR, ${esc(nm(t.empId))} nicht.`} Ihr Entwurf wird automatisch gespeichert. Pflichtfragen sind mit * markiert.${reopened?' <b>HR hat das Formular wieder geöffnet.</b>':''}</div>`}
+ <form class="form" id="ff" novalidate>${formHTML(role,(f&&f.answers)||{},ro,formCtx.area,formCtx.level)}
+ ${ro?'':`<div class="savebar"><button class="btn" type="submit">Formular abgeben</button><button class="btn ghost" type="button" id="fsave">Entwurf speichern</button><span class="saved" id="saved" role="status">${f?'Entwurf vom '+esc(fts(f.updatedAt)):''}</span></div>`}
+ </form><div id="subq"></div>`;
+}
+async function saveDraft(quiet){
+ if(!formCtx||formCtx.ro)return;const {r,role,f,area}=formCtx;const t=new Date().toISOString();
+ const doc={rid:r,role,answers:collect(role,area),status:'draft',updatedAt:t,submittedAt:(f&&f.submittedAt)||null};
+ await write(()=>DB.doc(formPath(S.me,r,role)).set(doc));formCtx.f=doc;
+ const el=$('#saved');if(el)el.textContent='Entwurf gespeichert '+fts(t).split(', ')[1];if(!quiet)toast('Entwurf gespeichert');
+}
+function submitForm(){
+ const {role,area}=formCtx;const ans=collect(role,area);const miss=missing(role,ans,area);
+ document.querySelectorAll('.q.miss').forEach(e=>e.classList.remove('miss'));
+ if(miss.length){miss.forEach(id=>document.querySelector(`[data-q="${id}"]`).classList.add('miss'));document.querySelector(`[data-q="${miss[0]}"]`).scrollIntoView({block:'center'});
+  toast(miss.length===1?'Eine Angabe fehlt noch (Bewertung oder Beispiel).':miss.length+' Angaben fehlen noch (Bewertung oder Beispiel).');return}
+ $('#subq').innerHTML=`<div class="confirm"><p><b>Formular jetzt abgeben?</b> Danach können Sie die Antworten nicht mehr ändern. HR kann das Formular bei Bedarf wieder öffnen.</p><div class="btns"><button class="btn" type="button" id="subyes">Ja, abgeben</button><button class="btn ghost" type="button" id="subno">Weiter bearbeiten</button></div></div>`;
+ $('#subq').scrollIntoView({block:'center'});
+}
+async function submitYes(){
+ const {r,role,area}=formCtx;clearTimeout(saveT);const t=new Date().toISOString();
+ const doc={rid:r,role,answers:collect(role,area),status:'submitted',updatedAt:t,submittedAt:t};
+ await write(()=>DB.doc(formPath(S.me,r,role)).set(doc));S.myForms[r+'-'+role]=doc;toast('Formular abgegeben. Vielen Dank!');go('');
+}
+
+/* ---------- HR: Antworten ansehen ---------- */
+async function viewAnswers(id,role){
+ const r=S.reviews[id];if(!r)return go('');
+ await P([r.empId,r.mgrId]);const f=await getData(formPath(role==='self'?r.empId:r.mgrId,id,role));
+ if(current!==`v-${id}-${role}`)return;
+ app.innerHTML=`<button class="back" data-go="r-${esc(id)}">← ${esc(nm(r.empId))}</button><h1>${role==='self'?'Selbsteinschätzung von '+esc(nm(r.empId)):'Einschätzung durch '+esc(nm(r.mgrId))}</h1>
+ <p class="sub">${esc(r.period)} · ${f&&f.status==='submitted'?'abgegeben '+esc(fts(f.submittedAt))+' · Ø Teil A: '+n1(avgA(f.answers,r.area)):'noch nicht abgegeben'}</p>
+ ${f&&f.status==='submitted'?`<div class="form">${formHTML(role,f.answers||{},true,r.area,r.level)}</div>`:'<div class="empty">Das Formular ist noch nicht abgegeben. Entwürfe sind für HR nicht sichtbar.</div>'}`;
+}
+
+/* ---------- Gespräch und Protokoll (gemeinsame Darstellung) ---------- */
+const pos=v=>((v-.5)/5*100).toFixed(1)+'%';
+function track(e,m,fin){return `<div class="trk" role="img" aria-label="MA ${e>0?e:'n.b.'}, VG ${m>0?m:'n.b.'}${fin!=null?', final '+(fin>0?fin:'n.b.'):''}">${[1,2,3,4,5].map(v=>`<span class="${Number(fin)===v?'fin':''}" title="${esc(PERF_SHORT[v])}">${v}</span>`).join('')}
+ ${e>0?`<i class="mk e" style="left:${pos(e)}">MA</i>`:''}${m>0?`<i class="mk m" style="left:${pos(m)}">VG</i>`:''}</div>`}
+const devOf=(e,m)=>e>0&&m>0?m-e:null;
+function critRow(c,level,emp,mgr,fin,editable){
+ const ea=emp[c.id]||{},ma=mgr[c.id]||{};const d=devOf(ea.r,ma.r);
+ const dchip=d==null?'<span class="chip">n.b.</span>':Math.abs(d)>=2?`<span class="chip y">Abweichung ${d>0?'+':''}${d}</span>`:d===0?'<span class="chip ok">gleich</span>':`<span class="chip">${d>0?'+':''}${d}</span>`;
+ const f=fin[c.id];
+ const fcell=editable?`<div class="fincell"><label for="fin_${c.id}">Final</label><select id="fin_${c.id}" data-final="${c.id}"><option value="">–</option>${[5,4,3,2,1,0].map(v=>`<option value="${v}" ${f!==undefined&&f!==''&&Number(f)===v?'selected':''}>${v||'n.b.'}${v?' · '+PERF_SHORT[v]:''}</option>`).join('')}</select></div>`:
+  `<div class="fincell"><label>Final</label><div class="val">${f===undefined||f===''?'–':(Number(f)||'n.b.')}</div></div>`;
+ const cm=[ea.c?`<p><b>MA</b>${esc(ea.c)}</p>`:'',ma.c?`<p class="m"><b>VG</b>${esc(ma.c)}</p>`:''].join('');
+ return `<div class="cmp" id="row_${c.id}"><div class="ql">${c.no}. ${esc(c.t)}<br>${dchip}<details><summary>Erwartungen</summary>${linesHTML(c,level)}</details></div>${track(ea.r,ma.r,f===''||f===undefined?null:Number(f))}${fcell}${cm?`<div class="cmts">${cm}</div>`:''}</div>`;
+}
+function partARead(d,editable){
+ const {area,level,emp,mgr,fin}=d;const crits=critFor(area);
+ const devs=crits.filter(c=>{const x=devOf((emp[c.id]||{}).r,(mgr[c.id]||{}).r);return x!=null&&Math.abs(x)>=2});
+ const rest=crits.filter(c=>!devs.includes(c));
+ const aMA=avgA(emp,area),aVG=avgA(mgr,area),aF=avgFinal(fin,area);
+ return `<div class="kpis"><div class="kpi e"><div class="n">${n1(aMA)}</div><div class="l">Ø MA (ohne n.b.)</div></div><div class="kpi m"><div class="n">${n1(aVG)}</div><div class="l">Ø VG (ohne n.b.)</div></div><div class="kpi${devs.length?' y':''}"><div class="n">${devs.length}</div><div class="l">Abweichungen ≥ 2 Stufen</div></div><div class="kpi y"><div class="n" id="avgfin">${n1(aF)}</div><div class="l">Finale Gesamtbewertung A4</div></div></div>
+ <div class="legend"><span><i style="background:var(--emp)"></i>MA · ${esc(nm(d.empId))}</span><span><i style="background:var(--mgr);border-radius:3px"></i>VG · ${esc(nm(d.mgrId))}</span><span><i style="background:var(--ink);border-radius:3px"></i>Final</span><span class="small">${esc(AREAS[area])} · ${esc(LEVELS[level])}</span></div>
+ <section class="sec"><h2>Teil A – Persönliche Leistung</h2>
+ ${editable?`<div class="btns" style="margin-bottom:6px"><button class="btn ghost sm" type="button" id="takeeq">Final übernehmen, wo MA und VG gleich sind</button><span class="small">Bei Uneinigkeit entscheiden Vorgesetzte/r und HR gemeinsam. Die Sicht der Mitarbeiterin / des Mitarbeiters wird unter «Bemerkungen» festgehalten.</span></div>`:''}
+ ${devs.length?`<h3 class="mod">Zuerst besprechen: Abweichungen von 2 oder mehr Stufen</h3>${devs.map(c=>critRow(c,level,emp,mgr,fin,editable)).join('')}<h3 class="mod">Weitere Kriterien</h3>`:''}
+ ${rest.map(c=>critRow(c,level,emp,mgr,fin,editable)).join('')}
+ <h3 class="mod">A4 Gesamtbewertung persönliche Leistung</h3>
+ <div class="scroll" style="max-width:560px"><table class="tbl"><thead><tr><th>Durchschnitt aller beurteilten Kriterien</th><th class="num">MA</th><th class="num">VG</th><th class="num">Final</th></tr></thead><tbody><tr><td class="small">ohne n.b., auf eine Kommastelle gerundet</td><td class="num">${n1(aMA)}</td><td class="num">${n1(aVG)}</td><td class="num"><b id="avgfin2">${n1(aF)}</b></td></tr></tbody></table></div>
+ ${notesBlock('A',d.notes,editable)}</section>`;
+}
+function notesBlock(id,notes,editable){const n=(notes&&notes[id])||'';
+ return `<div class="notes">${editable?`<label for="note_${id}">Gesprächsnotizen Teil ${id}</label><textarea id="note_${id}" data-note="${id}" placeholder="Was wurde besprochen?">${esc(n)}</textarea>`:(n?`<div class="note"><b>Gesprächsnotizen Teil ${id}</b><div style="white-space:pre-wrap">${esc(n)}</div></div>`:'')}</div>`}
+function partsRead(emp,notes,editable){
+ return PARTS.map(p=>`<section class="sec"><h2>${esc(p.title)}</h2><p class="small">Von der Mitarbeiterin / dem Mitarbeiter ausgefüllt. 5 = trifft voll zu, 1 = trifft nicht zu.</p>
+ ${p.items.map(it=>{const a=emp[it.id]||{};return `<div class="selfrow"><div class="ql" style="font-weight:${it.key?800:600};font-size:15px">${esc(it.t)}</div><div class="trk" style="height:44px" role="img" aria-label="${a.r||'k. A.'} von 5">${[1,2,3,4,5].map(v=>`<span>${v}</span>`).join('')}${a.r>0?`<i class="mk e" style="left:${pos(a.r)};top:10px">${a.r}</i>`:''}</div><div class="small">${a.r?esc(AGREE[a.r-1][1]):'–'}</div>${a.c?`<div class="cmts" style="grid-template-columns:minmax(0,1fr)"><p>${esc(a.c)}</p></div>`:''}</div>`}).join('')}
+ ${p.texts.map(tx=>`<div class="txtblk"><b>${esc(tx.t)}</b><div>${esc((emp[tx.id]||{}).t||'–')}</div></div>`).join('')}
+ ${notesBlock(p.id,notes,editable)}</section>`).join('');
+}
+function closingHTML(d,editable){
+ const ag=d.agree&&d.agree.length?d.agree:(editable?[{what:'',who:'',until:''}]:[]);const rm=d.remarks||{};
+ const ppl=[nm(d.empId),nm(d.mgrId),'HR'];
+ const agTable=editable?`<div class="scroll"><table class="tbl agr" id="agtbl"><thead><tr><th>Ziel / Massnahme</th><th style="width:13em">Verantwortlich</th><th style="width:11em">Bis wann</th><th style="width:3em"></th></tr></thead><tbody>
+  ${ag.map((a,i)=>`<tr><td><input type="text" id="ag_w_${i}" data-agree="what" value="${esc(a.what)}" aria-label="Ziel / Massnahme ${i+1}"></td><td><input type="text" id="ag_p_${i}" data-agree="who" list="agppl" value="${esc(a.who)}" aria-label="Verantwortlich ${i+1}"></td><td><input type="date" id="ag_u_${i}" data-agree="until" value="${esc(a.until)}" aria-label="Bis wann ${i+1}"></td><td><button class="btn ghost sm" type="button" data-delag="${i}" aria-label="Zeile entfernen">✕</button></td></tr>`).join('')}
+  </tbody></table></div><datalist id="agppl">${ppl.map(p=>`<option value="${esc(p)}">`).join('')}</datalist><div class="btns" style="margin-top:8px"><button class="btn ghost sm" type="button" id="addag">Zeile hinzufügen</button></div>`:
+  (ag.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Ziel / Massnahme</th><th>Verantwortlich</th><th>Bis wann</th></tr></thead><tbody>${ag.map(a=>`<tr><td>${esc(a.what)}</td><td>${esc(a.who)}</td><td class="nowrap">${esc(fd(a.until))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small">Keine Vereinbarungen erfasst.</p>');
+ const lv=editable?`<div class="field" style="max-width:420px;margin-top:16px"><label for="lvnext">Erfahrungsstufe ab nächstem Gespräch</label><select id="lvnext" data-lvnext="1"><option value="">unverändert (${esc(LEVELS[d.level])})</option>${Object.entries(LEVELS).filter(([k])=>k!==d.level).map(([k,v])=>`<option value="${k}" ${d.levelNext===k?'selected':''}>Wechsel zu ${esc(v)}</option>`).join('')}</select></div>`:
+  `<p style="margin-top:14px"><b>Erfahrungsstufe:</b> ${d.levelNext?'Wechsel zu '+esc(LEVELS[d.levelNext])+' vereinbart':'unverändert '+esc(LEVELS[d.level])}</p>`;
+ const rmk=[['ma','Mitarbeiter/in'],['vg','Vorgesetzte/r'],['hr','HR']].map(([k,l])=>editable?`<div class="field"><label for="rm_${k}">${l}</label><textarea id="rm_${k}" data-remark="${k}">${esc(rm[k]||'')}</textarea></div>`:`<div class="txtblk"><b>${l}</b><div style="border-left-color:var(--ink)">${esc(rm[k]||'–')}</div></div>`).join('');
+ return `<section class="sec"><h2>Vereinbarungen bis zum nächsten Gespräch</h2><p class="small">Im nächsten Gespräch wird zuerst auf diese Vereinbarungen zurückgeschaut.</p>${agTable}${lv}</section>
+ <section class="sec"><h2>Bemerkungen</h2>${rmk}</section>`;
+}
+function prevBlock(r){const pr=prevReview(r);if(!pr)return '';const p=pr.protocol;
+ return `<div class="note" style="margin:6px 0 18px"><b>Rückblick: Vereinbarungen aus dem letzten Gespräch (${esc(p.period)}, finale Gesamtbewertung ${n1(p.avg&&p.avg.final)})</b>
+ ${p.agree&&p.agree.length?`<ul>${p.agree.map(a=>`<li>${esc(a.what)} · ${esc(a.who)} · bis ${esc(fd(a.until))}</li>`).join('')}</ul>`:'<p>Keine Vereinbarungen erfasst.</p>'}</div>`}
+
+/* ---------- HR: Gespräch ---------- */
+let meet=null;
+async function viewMeeting(id){
+ const r=S.reviews[id];if(!r)return go('');if(r.protocol)return go('p-'+id);
+ await Promise.all([P([r.empId,r.mgrId]),loadStatus(r)]);
+ if(current!=='g-'+id)return;
+ const s=S.st[id];
+ meet={id,notes:clone(r.notes)||{},final:clone(r.final)||{},agree:clone(r.agree)||[],remarks:clone(r.remarks)||{},levelNext:r.levelNext||''};
+ const d={...r,emp:(s.fe&&s.fe.answers)||{},mgr:(s.fm&&s.fm.answers)||{},fin:meet.final,notes:meet.notes,agree:meet.agree,remarks:meet.remarks,levelNext:meet.levelNext};
+ meet.d=d;
+ app.innerHTML=`<button class="back" data-go="r-${esc(id)}">← ${esc(nm(r.empId))}</button>
+ <h1>Feedbackgespräch</h1><p class="sub">${esc(nm(r.empId))} mit ${esc(nm(r.mgrId))} und HR · ${esc(r.period)} · ${esc(fdt(r.meetingAt))} · ca. 60–75 Min.</p>
+ ${!(s.fe?.status==='submitted'&&s.fm?.status==='submitted')?'<div class="note y">Achtung: Es sind noch nicht beide Formulare abgegeben.</div>':''}
+ <details class="info"><summary>Ablauf und Rollen im Gespräch</summary><ol><li>Zuerst die markierten Abweichungen besprechen.</li><li>Pro Kriterium gemeinsam die finale Bewertung festlegen.</li><li>Danach Teile B, C und D sowie die Vereinbarungen.</li></ol>
+ <p><b>Vorgesetzte/r</b> führt durch Teil A und begründet die eigene Einschätzung mit Beispielen. <b>Mitarbeiter/in</b> begründet die Selbsteinschätzung und gibt Rückmeldung in den Teilen B–D. <b>HR</b> moderiert, achtet auf Fairness und einheitliche Massstäbe und protokolliert.</p></details>
+ ${prevBlock(r)}
+ ${partARead(d,true)}${partsRead(d.emp,meet.notes,true)}${closingHTML(d,true)}
+ <div class="savebar"><button class="btn" type="button" id="finq">Protokoll abschliessen</button><span class="saved" id="msaved" role="status">Eingaben werden automatisch gespeichert.</span></div><div id="finslot"></div>`;
+}
+let noteT=null;
+function readMeet(){if(!meet)return;
+ document.querySelectorAll('[data-note]').forEach(t=>meet.notes[t.dataset.note]=t.value);
+ document.querySelectorAll('[data-final]').forEach(t=>{if(t.value==='')delete meet.final[t.dataset.final];else meet.final[t.dataset.final]=Number(t.value)});
+ document.querySelectorAll('[data-remark]').forEach(t=>meet.remarks[t.dataset.remark]=t.value);
+ const rows=[...document.querySelectorAll('#agtbl tbody tr')].map(tr=>({what:tr.querySelector('[data-agree=what]').value,who:tr.querySelector('[data-agree=who]').value,until:tr.querySelector('[data-agree=until]').value}));
+ meet.agree=rows;const lv=$('#lvnext');if(lv)meet.levelNext=lv.value;}
+function liveFinal(){readMeet();const a=avgFinal(meet.final,meet.d.area);$('#avgfin').textContent=n1(a);$('#avgfin2').textContent=n1(a);
+ document.querySelectorAll('[data-final]').forEach(sel=>{const row=$('#row_'+sel.dataset.final);row.querySelectorAll('.trk span').forEach((sp,i)=>sp.classList.toggle('fin',Number(sel.value)===i+1&&sel.value!==''))})}
+function queueMeet(){clearTimeout(noteT);const el=$('#msaved');if(el)el.textContent='Änderungen werden gespeichert …';noteT=setTimeout(saveMeet,1200)}
+async function saveMeet(){if(!meet)return;clearTimeout(noteT);readMeet();const {id}=meet;
+ const data={notes:meet.notes,final:meet.final,agree:meet.agree.filter(a=>a.what||a.who||a.until),remarks:meet.remarks,levelNext:meet.levelNext,status:'meeting'};
+ await write(()=>DB.doc('reviews/'+id).set({...S.reviews[id],...data}));
+ Object.assign(S.reviews[id],clone(data));
+ const el=$('#msaved');if(el)el.textContent='Gespeichert '+fts(new Date().toISOString()).split(', ')[1];}
+function rerenderAgree(){readMeet();const y=scrollY;const sec=document.querySelector('#agtbl').closest('.sec');const tmp=document.createElement('div');
+ tmp.innerHTML=closingHTML({...meet.d,agree:meet.agree,remarks:meet.remarks,levelNext:meet.levelNext},true);sec.nextElementSibling.replaceWith(tmp.children[1]);sec.replaceWith(tmp.children[0]);scrollTo(0,y);queueMeet()}
+async function finalize(){
+ await saveMeet();const id=meet.id;const r=S.reviews[id];const s=S.st[id];const area=r.area;
+ const missing=critFor(area).filter(c=>meet.final[c.id]===undefined);
+ if(missing.length){$('#finslot').innerHTML=`<div class="confirm"><p><b>Es fehlen noch ${missing.length} finale Bewertungen:</b> ${esc(missing.map(c=>c.no+'. '+c.t).join(', '))}. Bitte pro Kriterium eine Stufe oder n.b. wählen.</p></div>`;return}
+ const emp=(s.fe&&s.fe.answers)||{},mgr=(s.fm&&s.fm.answers)||{};
+ const protocol={period:r.period,empId:r.empId,mgrId:r.mgrId,hrId:r.hrId||S.me,area,level:r.level,meetingAt:r.meetingAt,emp,mgr,final:meet.final,notes:meet.notes,agree:meet.agree.filter(a=>a.what||a.who||a.until),remarks:meet.remarks,levelNext:meet.levelNext,
+  avg:{ma:avgA(emp,area),vg:avgA(mgr,area),final:avgFinal(meet.final,area)},finalizedAt:new Date().toISOString(),finalizedBy:S.me};
+ const hash=await sha(JSON.stringify(protocol));
+ await write(async()=>{await DB.doc('reviews/'+id).update({protocol,hash,status:'signing'});
+  for(const ro of ['self','mgr'])await DB.doc(taskPath(r,ro)).update({protocol,hash});});
+ Object.assign(r,{protocol,hash,status:'signing'});meet=null;toast('Protokoll abgeschlossen');go('p-'+id);
+}
+
+/* ---------- Protokoll und Unterschriften ---------- */
+async function viewProtocol(id){
+ let r=S.reviews[id];let src='hr';
+ if(!r||!r.protocol){const t=S.tasks[id+'-self']||S.tasks[id+'-mgr'];
+  if(!t||!t.protocol){app.innerHTML='<button class="back" data-go="">← Zurück</button><div class="empty">Das Protokoll ist noch nicht verfügbar.</div>';return}
+  r={id,...t};src=t.role;}
+ const p=r.protocol;
+ await P([p.empId,p.mgrId,p.hrId]);
+ let mySig=null;if(src!=='hr')mySig=await getData(sigPath(S.me,id));
+ if(src==='hr')await loadStatus(r);
+ if(current!=='p-'+id)return;
+ const own=mySig&&mySig.hash===r.hash?mySig:null;
+ const empSign=r.empSign||(src==='self'?own:null),mgrSign=r.mgrSign||(src==='mgr'?own:null);
+ const sigCard=(who,cls,sig,canSign,kind)=>`<div class="card ${cls}"><div class="small">${who}</div>
+  ${sig?`<h3 style="margin:6px 0 2px">${esc(sig.name)}</h3><div class="small">Elektronisch unterschrieben am ${esc(fts(sig.at))}</div>${sig.remark?`<div class="note" style="margin-top:10px"><b>Bemerkung</b><div style="white-space:pre-wrap">${esc(sig.remark)}</div></div>`:''}`:
+  canSign?`<label class="check"><input type="checkbox" id="sg_ok"><span>${kind==='emp'?'Ich bestätige, dass das Gespräch stattgefunden hat und die finale Bewertung besprochen wurde.':'Ich bestätige, dass das Protokoll das Gespräch korrekt wiedergibt.'}</span></label>
+   <div class="field"><label for="sg_name">Vollständiger Name</label><input type="text" id="sg_name" value="${esc(S.meName)}" autocomplete="name"></div>
+   ${kind!=='hr'?'<div class="field"><label for="sg_rem">Bemerkung oder abweichende Meinung (freiwillig)</label><textarea id="sg_rem"></textarea></div>':''}
+   <p class="small" id="sg_err" role="alert"></p><button class="btn" type="button" data-sign="${kind}">Unterschreiben</button>`:
+  '<p class="small" style="margin-top:10px">Noch nicht unterschrieben.</p>'}</div>`;
+ const d={...p,fin:p.final||{}};
+ const mustSign=(src==='self'&&!empSign)||(src==='mgr'&&!mgrSign)||(src==='hr'&&!r.signHR);
+ app.innerHTML=`<button class="back" data-go="${src==='hr'?'r-'+esc(id):''}">← Zurück</button>
+ <h1>Protokoll Feedbackgespräch</h1>
+ <dl class="kv"><dt>Mitarbeiter/in</dt><dd><b>${esc(nm(p.empId))}</b></dd><dt>Funktion / Bereich</dt><dd>${esc(AREAS[p.area])}</dd><dt>Erfahrungsstufe</dt><dd>${esc(LEVELS[p.level])}</dd><dt>Vorgesetzte/r</dt><dd>${esc(nm(p.mgrId))}</dd><dt>HR-Verantwortliche/r</dt><dd>${esc(nm(p.hrId))}</dd><dt>Beurteilungszeitraum</dt><dd>${esc(p.period)}</dd><dt>Datum Gespräch</dt><dd>${esc(fdt(p.meetingAt))}</dd><dt>Abgeschlossen</dt><dd>${esc(fts(p.finalizedAt))}</dd><dt>Prüfsumme</dt><dd><code style="font-size:12px;word-break:break-all">${esc((r.hash||'').slice(0,16))}…</code></dd></dl>
+ ${mustSign?'<div class="note y">Bitte lesen Sie das Protokoll und unterschreiben Sie es unten.</div>':''}
+ ${partARead(d,false)}${partsRead(p.emp||{},p.notes,false)}${closingHTML(p,false)}
+ <section class="sec"><h2>Unterschriften</h2>
+ <div class="grid3">${sigCard('Mitarbeiter/in · '+esc(nm(p.empId)),'emp',empSign,src==='self'&&!empSign,'emp')}${sigCard('Vorgesetzte/r · '+esc(nm(p.mgrId)),'mgr',mgrSign,src==='mgr'&&!mgrSign,'mgr')}${sigCard('HR · '+esc(nm(p.hrId)),'hr',r.signHR,src==='hr'&&S.isHR&&!r.signHR,'hr')}</div>
+ <p class="small" style="margin-top:14px">Mit der Unterschrift bestätigt die Mitarbeiterin / der Mitarbeiter, dass das Gespräch stattgefunden hat und die finale Bewertung besprochen wurde. Abweichende Meinungen können als Bemerkung festgehalten werden. Die elektronische Unterschrift hält Name, Zeitpunkt und die Prüfsumme des Protokolls fest.</p></section>`;
+}
+async function sign(kind){
+ const id=curId();const ok=$('#sg_ok').checked;const name=$('#sg_name').value.trim();const err=$('#sg_err');
+ if(!ok){err.textContent='Bitte setzen Sie das Häkchen zur Bestätigung.';throw 0}
+ if(name.length<3){err.textContent='Bitte geben Sie Ihren vollständigen Namen ein.';throw 0}
+ const at=new Date().toISOString();
+ if(kind!=='hr'){const t=S.tasks[id+'-'+(kind==='emp'?'self':'mgr')];const sig={rid:id,name,at,hash:t.hash,remark:($('#sg_rem').value||'').trim()};
+  await write(()=>DB.doc(sigPath(S.me,id)).set(sig));S.mySig[id]=sig;}
+ else{const r=S.reviews[id];const sig={name,at,hash:r.hash,by:S.me};
+  await write(async()=>{await DB.doc('reviews/'+id).update({signHR:sig,status:(r.empSign&&r.mgrSign)?'done':'signing'});for(const ro of ['self','mgr'])await DB.doc(taskPath(r,ro)).update({signHR:sig})});
+  r.signHR=sig;}
+ toast('Unterschrieben');viewProtocol(id);
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click',async e=>{
+ const g=e.target.closest('[data-go]');if(g&&!g.disabled){e.preventDefault();go(g.dataset.go);return}
+ const t=e.target;const c=s=>t.closest(s);
+ if(c('[data-copy]')){const k=c('[data-copy]').dataset.copy;const subj=$('#mail_'+k+' .subj').textContent;const body=$('#mailbody_'+k).textContent;
+  try{await navigator.clipboard.writeText('Betreff: '+subj+'\n\n'+body);toast('Text kopiert')}catch(x){const s=getSelection(),rg=document.createRange();rg.selectNodeContents($('#mailbody_'+k));s.removeAllRanges();s.addRange(rg);toast('Text markiert. Mit Cmd+C kopieren.')}return}
+ if(c('[data-mail]')){const k=c('[data-mail]').dataset.mail;const role=k.replace('r','');const slot=$('#mailslot_'+role);slot.innerHTML=slot.innerHTML?'':mailBox(S.reviews[curId()],role,k.endsWith('r'));return}
+ if(c('[data-sent]'))return markSent(c('[data-sent]').dataset.sent);
+ if(c('[data-reopen]'))return reopen(c('[data-reopen]').dataset.reopen);
+ if(c('[data-delag]')){readMeet();meet.agree.splice(Number(c('[data-delag]').dataset.delag),1);return rerenderAgree()}
+ if(t.id==='addag'){readMeet();meet.agree.push({what:'',who:'',until:''});return rerenderAgree()}
+ if(t.id==='takeeq'){let n=0;document.querySelectorAll('[data-final]').forEach(sel=>{const id=sel.dataset.final;const e1=(meet.d.emp[id]||{}).r,m1=(meet.d.mgr[id]||{}).r;if(sel.value===''&&e1!=null&&e1===m1){sel.value=String(e1);n++}});liveFinal();queueMeet();toast(n?n+' finale Bewertungen übernommen':'Keine offenen Kriterien mit gleicher Einschätzung');return}
+ if(t.id==='edsave')return saveMeta();
+ if(t.id==='delq'){$('#delslot').innerHTML='<div class="confirm"><p><b>Gespräch wirklich löschen?</b> Gespräch und Aufgaben verschwinden für alle Beteiligten. Bereits ausgefüllte Formulare bleiben im persönlichen Bereich der Personen gespeichert.</p><div class="btns"><button class="btn danger" type="button" id="delyes">Endgültig löschen</button><button class="btn ghost" type="button" id="delno">Abbrechen</button></div></div>';return}
+ if(t.id==='delno'){$('#delslot').innerHTML='';return}
+ if(t.id==='delyes')return delReview();
+ if(t.id==='fsave')return saveDraft(false);
+ if(t.id==='subyes')return submitYes();
+ if(t.id==='subno'){$('#subq').innerHTML='';return}
+ if(t.id==='finq'){const r=S.reviews[meet.id];$('#finslot').innerHTML=`<div class="confirm"><p><b>Protokoll abschliessen?</b> Finale Bewertungen, Notizen und Vereinbarungen werden eingefroren. ${esc(nm(r.empId))} und ${esc(nm(r.mgrId))} erhalten Einsicht in das Protokoll, danach unterschreiben alle drei.</p><div class="btns"><button class="btn" type="button" id="finyes">Abschliessen</button><button class="btn ghost" type="button" id="finno">Abbrechen</button></div></div>`;$('#finslot').scrollIntoView({block:'center'});return}
+ if(t.id==='finno'){$('#finslot').innerHTML='';return}
+ if(t.id==='finyes'){t.disabled=true;try{await finalize()}catch(x){t.disabled=false}return}
+ if(c('[data-sign]')){const b=c('[data-sign]');b.disabled=true;try{await sign(b.dataset.sign)}catch(x){b.disabled=false}return}
+ const pk=c('.menu button');if(pk){const id=pk.dataset.for;$('#'+id).value=pk.dataset.id;$('#'+id+'_q').value=pk.dataset.name;$('#'+id+'_m').hidden=true;return}
+ document.querySelectorAll('.menu').forEach(m=>{if(!m.parentElement.contains(t))m.hidden=true});
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr[data-go]'))go(e.target.dataset.go)});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='newf')createReview();if(e.target.id==='ff')submitForm()});
+async function doSearch(inp){const id=inp.dataset.pick;$('#'+id).value='';const m=$('#'+id+'_m');const hits=await U.search(inp.value.trim());
+ if(!hits.length){m.innerHTML=`<div class="small" style="padding:10px 12px">${inp.value.trim()?'Niemand gefunden.':'Namen eingeben, um zu suchen.'}</div>`;m.hidden=false;return}
+ m.innerHTML=hits.map(h=>`<button type="button" data-for="${id}" data-id="${esc(h.id)}" data-name="${esc(h.name)}">${h.avatarUrl?`<img alt="" src="${esc(h.avatarUrl)}">`:''}<span>${esc(h.name)}${h.email?`<br><span class="small">${esc(h.email)}</span>`:''}</span></button>`).join('');
+ hits.forEach(h=>S.prof[h.id]=h);m.hidden=false}
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.pick)return doSearch(t);
+ if(t.id==='due')dueTouched=true;
+ if(t.id==='mt'&&!dueTouched&&t.value)$('#due').value=minusWorkdays(t.value.slice(0,10),3);
+ if(t.closest('#ff')&&formCtx&&!formCtx.ro){t.closest('.q')?.classList.remove('miss');clearTimeout(saveT);const el=$('#saved');if(el)el.textContent='Ungespeicherte Änderungen …';saveT=setTimeout(()=>saveDraft(true),1500)}
+ if(meet&&(t.dataset.note||t.dataset.remark||t.dataset.agree))queueMeet();
+ if(t.dataset.bonus)queueBonus();
+});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.type==='radio'&&t.closest('#ff')&&formCtx&&!formCtx.ro){t.closest('.q')?.classList.remove('miss');clearTimeout(saveT);saveT=setTimeout(()=>saveDraft(true),800)}
+ if(t.name==='level'){const i=$('#lvlinfo');if(i)i.textContent=LEVELS[t.value]+': '+LEVEL_INFO[t.value]+' Lernende werden mit dem Bildungsbericht beurteilt.'}
+ if(meet&&t.dataset.final){liveFinal();queueMeet()}
+ if(meet&&(t.dataset.lvnext||t.dataset.agree))queueMeet();
+});
+document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.pick&&!e.target.value)doSearch(e.target)});
+
+/* ---------- Start ---------- */
+function subscribe(){
+ S.unsub.forEach(f=>f());S.unsub=[];let firstT=true,firstR=true;
+ const tm=setTimeout(()=>{const l=$('#loading');if(l)l.textContent='Die Daten sind gerade nicht erreichbar. Bitte später erneut versuchen.'},10000);
+ S.unsub.push(DB.collection(`inbox/${S.me}/tasks`).onSnapshot(snap=>{clearTimeout(tm);S.tasks={};snap.docs.forEach(d=>S.tasks[d.id]=clone(d.data()));if(firstT){firstT=false;if(!S.isHR)route()}else refresh()},err=>{clearTimeout(tm);console.error(err)}));
+ if(S.isHR)S.unsub.push(DB.collection('reviews').onSnapshot(snap=>{clearTimeout(tm);S.reviews={};snap.docs.forEach(d=>S.reviews[d.id]=clone(d.data()));if(firstR){firstR=false;route()}else refresh()},err=>{clearTimeout(tm);console.error(err)}));
+}
+async function session(){
+ const me=await U.me();S.me=me.id;S.meName=me.name||'';S.isHR=!!(me.canEdit||me.isOwner);S.reviews={};S.tasks={};S.st={};S.myForms={};S.mySig={};
+ $('#who').textContent=(S.meName||'Angemeldet')+(S.isHR?' · HR':'');
+ if(!S.me){app.innerHTML='<h1>Feedbackgespräche</h1><div class="empty">Bitte melden Sie sich bei claude.ai an, um Ihre Formulare zu sehen.</div>';return}
+ subscribe();
+}
+async function boot(){
+ if(!window.claude||!window.claude.use){
+  demo=true;DB=FakeDB();U=FakeUser();await seedDemo(DB);
+  const d=$('#demo');d.hidden=false;d.className='demo';
+  d.innerHTML='<b>Demo-Modus.</b> Beispieldaten, nichts wird gespeichert. Ansicht als: <select id="demorole" aria-label="Ansicht als">'+Object.entries(DEMO_PEOPLE).map(([k,p])=>`<option value="${k}">${esc(p.name)}${p.hr?' (HR)':k==='u_mgr'?' (Vorgesetzte)':' (Mitarbeiter/in)'}</option>`).join('')+'</select>';
+  $('#demorole').addEventListener('change',e=>{demoMe=e.target.value;location.hash='';session()});
+  return session();
+ }
+ DB=await claude.use('db');U=await claude.use('user');
+ if(!DB||!U){app.innerHTML='<h1>Feedbackgespräche</h1><div class="empty">Die Daten können in dieser Ansicht nicht geladen werden. Öffnen Sie die Seite angemeldet auf claude.ai.</div>';return}
+ session();
+}
+boot();
+}
+</script>
+</body>
+</html>
