@@ -312,10 +312,6 @@ function SupabaseApi(){
   async form(rid,role){return ok(await sb.from('forms').select('*').eq('review_id',rid).eq('role',role).maybeSingle())},
   async saveForm(rid,role,answers,status){return ok(await sb.from('forms').upsert({review_id:rid,role,author_id:me.id,answers,status},{onConflict:'review_id,role'}).select().single())},
   async tasks(){return ok(await sb.rpc('my_tasks'))||[]},
-  async sendMail(review_id,role,kind,subject,text){const {data,error}=await sb.functions.invoke('send-mail',{body:{review_id,role,kind,subject,text}});
-   if(error){let m=error.message||'';try{const j=await error.context.json();m=j.error||m}catch(x){}
-    if(/Failed to send a request|not found|404/i.test(m))m='Der Mailversand ist in Supabase noch nicht eingerichtet (Edge Function «send-mail»).';throw new Error(m)}
-   return data},
   async sign(rid,role,name,remark,hash){ok(await sb.from('signatures').insert({review_id:rid,role,signer_id:me.id,name,remark,hash}))}
  };
 }
@@ -343,7 +339,6 @@ function DemoApi(){
    if(!f){f={review_id:rid,role,author_id:cur};T.forms.push(f)}Object.assign(f,{answers:clone(answers),status,updated_at:now()});if(status==='submitted')f.submitted_at=now();return clone(f)},
   async tasks(){const P=id=>(T.people.find(p=>p.id===id)||{}).name;const sig=(r,ro)=>{const s=T.signatures.find(s=>s.review_id===r.id&&s.role===ro);return s?clone(s):null};
    return T.reviews.flatMap(r=>[['self',r.emp_id],['mgr',r.mgr_id]].filter(([,u])=>u===cur).map(([role])=>({review_id:r.id,role,period:r.period,area:r.area,level:r.level,due:r.due,meeting_at:r.meeting_at,emp_name:P(r.emp_id),mgr_name:P(r.mgr_id),hr_name:P(r.hr_id),reopened:role==='self'?r.reopened_self:r.reopened_mgr,protocol:clone(r.protocol),hash:r.hash,sig_emp:sig(r,'emp'),sig_mgr:sig(r,'mgr'),sig_hr:sig(r,'hr')})))},
-  async sendMail(rid,role,kind){const r=T.reviews.find(x=>x.id===rid);if(kind==='invite')r[role==='self'?'sent_emp':'sent_mgr']=todayStr();return{ok:true}},
   async sign(rid,role,name,remark,hash){const r=T.reviews.find(x=>x.id===rid);if(!r||r.hash!==hash)throw{message:'Prüfsumme stimmt nicht'};if(T.signatures.some(s=>s.review_id===rid&&s.role===role))throw{message:'duplicate key'};T.signatures.push({review_id:rid,role,signer_id:cur,name,remark,hash,signed_at:now()})}
  };
  return api;
@@ -530,7 +525,6 @@ async function viewNew(){
    <div class="field"><label for="mt">Gesprächstermin</label><input type="datetime-local" id="mt" value="${mt}T10:00"></div>
    <div class="field"><label for="due">Abgabe bis (beide)</label><input type="date" id="due" value="${minusWorkdays(mt,3)}"><span class="small">Standard: 3 Arbeitstage vor dem Gespräch</span></div>
   </div>
-  <label class="check"><input type="checkbox" id="autosend" checked><span>Einladungen sofort per E-Mail an Mitarbeiter/in und Vorgesetzte/n senden</span></label>
   <p class="small" id="newerr" role="alert"></p>
   <div class="btns"><button class="btn" type="submit" id="newsub">Gespräch anlegen</button><button class="btn ghost" type="button" data-go="">Abbrechen</button></div>
  </form>`;
@@ -544,22 +538,8 @@ async function createReview(){
  if(!area||!level){err.textContent='Bitte Funktion und Erfahrungsstufe wählen. Sie bestimmen, welche Kriterien und Erwartungen gelten.';return}
  if(!due||!period||!meeting_at){err.textContent='Bitte Zeitraum, Gesprächstermin und Abgabefrist ausfüllen.';return}
  $('#newsub').disabled=true;
- const auto=$('#autosend').checked;
- let r;
- try{r=await write(()=>API.createReview({period,emp_id:e,mgr_id:m,hr_id:S.me.id,area,level,due,meeting_at}))}
- catch(x){$('#newsub').disabled=false;err.textContent=errText(x);return}
- if(!auto){toast('Gespräch angelegt');return go('r-'+r.id)}
- $('#newsub').textContent='Einladungen werden versendet …';
- const fails=await sendAuto(r,['self','mgr'],'invite');
- toast(fails.length?'Gespräch angelegt. Nicht versendet: '+fails.join('; '):(API.demo?'Gespräch angelegt. Demo: Einladungen wären jetzt versendet':'Gespräch angelegt, Einladungen an beide versendet'));
- go('r-'+r.id);
-}
-/* Versendet Mails ohne Vorschau. Gibt eine Liste der Fehler zurück. */
-async function sendAuto(r,roles,kind){
- const fails=[];
- for(const role of roles){const m=kind==='sign'?signText(r,role):mailText(r,role,kind==='reminder');
-  try{await API.sendMail(r.id,role,kind,m.subj,m.body)}catch(x){console.error(x);fails.push(pn(role==='self'?r.emp_id:r.mgr_id)+': '+errText(x))}}
- return fails;
+ try{const r=await write(()=>API.createReview({period,emp_id:e,mgr_id:m,hr_id:S.me.id,area,level,due,meeting_at}));toast('Gespräch angelegt');go('r-'+r.id)}
+ catch(x){$('#newsub').disabled=false;err.textContent=errText(x)}
 }
 
 /* ---------- HR: Detail ---------- */
@@ -584,28 +564,11 @@ Freundliche Grüsse
 ${S.me.name}`;
  return{to:to.email||'',subj,body};
 }
-function signText(r,role){
- const isSelf=role==='self';const to=S.people[isSelf?r.emp_id:r.mgr_id]||{};const p=r.protocol||{};
- const subj=`Feedbackgespräch ${r.period}: Protokoll zum Unterschreiben`;
- const body=`Guten Tag ${first(to.name)}
-
-Das Protokoll ${isSelf?'unseres':'des'} Feedbackgesprächs vom ${fdt(r.meeting_at)}${isSelf?'':' mit '+pn(r.emp_id)} ist abgeschlossen. Bitte lesen Sie es und unterschreiben Sie es elektronisch:
-${appUrl()}
-
-Melden Sie sich mit Ihrer E-Mail-Adresse ${to.email||''} an. Sie erhalten einen Code per Mail.${isSelf?'\n\nWenn Sie mit etwas nicht einverstanden sind, können Sie beim Unterschreiben eine Bemerkung festhalten.':''}
-
-Freundliche Grüsse
-${S.me.name}`;
- return{to:to.email||'',subj,body};
-}
-const MAILKIND={invite:'Einladung',reminder:'Erinnerung',sign:'Bitte um Unterschrift'};
-function mailBox(r,role,kind){
- const m=kind==='sign'?signText(r,role):mailText(r,role,kind==='reminder');const k=role+'_'+kind;
+function mailBox(r,role,reminder){
+ const m=mailText(r,role,reminder);const k=role+(reminder?'r':'');
  const href='mailto:'+encodeURIComponent(m.to)+'?subject='+encodeURIComponent(m.subj)+'&body='+encodeURIComponent(m.body);
- return `<div class="mail" id="mail_${k}"><div class="small" style="margin-bottom:8px"><b>${MAILKIND[kind]}</b> an ${esc(m.to)}</div>
- <div class="field"><label for="ms_${k}">Betreff</label><input type="text" id="ms_${k}" value="${esc(m.subj)}"></div>
- <div class="field"><label for="mb_${k}">Text</label><textarea id="mb_${k}" rows="14">${esc(m.body)}</textarea></div>
- <div class="btns"><button class="btn sm" type="button" data-send="${role}|${kind}">Jetzt per E-Mail senden</button><a class="btn ghost sm" href="${esc(href)}">Stattdessen im eigenen Mailprogramm öffnen</a>${kind==='invite'?`<button class="btn ghost sm" type="button" data-sent="${role}">Als versendet markieren</button>`:''}</div></div>`;
+ return `<div class="mail" id="mail_${k}"><div class="small">An: <span style="user-select:all">${esc(m.to)}</span><br>Betreff: <span class="subj" style="user-select:all">${esc(m.subj)}</span></div><pre id="mailbody_${k}">${esc(m.body)}</pre>
+ <div class="btns"><button class="btn ghost sm" data-copy="${k}" type="button">Text kopieren</button><a class="btn ghost sm" href="${esc(href)}">Im Mailprogramm öffnen</a>${reminder?'':`<button class="btn ghost sm" type="button" data-sent="${role}">Als versendet markieren</button>`}</div></div>`;
 }
 function bonusHTML(r){
  const p=r.protocol;const b=r.bonus||{};const fin=p.avg&&p.avg.final;
@@ -634,9 +597,8 @@ async function viewReview(id){
   return `<article class="card ${isSelf?'emp':'mgr'}"><div class="small">${isSelf?'Mitarbeiter/in · Teil A (MA) und Teile B–D':'Vorgesetzte/r · Teil A (VG)'}</div><h3 style="margin-top:4px">${esc(pn(pid))}</h3>
   <dl class="kv"><dt>Status</dt><dd>${r.protocol?'<span class="chip ok">Abgegeben</span>':fstat(f,r.due)}</dd><dt>Abgabe bis</dt><dd>${esc(fd(r.due))}</dd><dt>Einladung</dt><dd>${sent?'versendet '+esc(fd(sent)):'<span class="chip warn">noch nicht versendet</span>'}</dd>${f?`<dt>Abgegeben</dt><dd>${esc(fts(f.submitted_at))}</dd>`:''}</dl>
   <div class="btns">${f?`<button class="btn" data-go="v-${esc(id)}-${role}">Antworten ansehen</button>`:''}
-  ${!r.protocol&&!f&&!sent?`<button class="btn ghost" type="button" data-mail="${role}|invite">Einladung senden</button>`:''}
-  ${!f&&sent&&!r.protocol?`<button class="btn ghost" type="button" data-mail="${role}|reminder">Erinnerung senden</button><button class="btn ghost" type="button" data-mail="${role}|invite">Einladung erneut senden</button>`:''}
-  ${r.protocol&&!sg[isSelf?'emp':'mgr']?`<button class="btn ghost" type="button" data-mail="${role}|sign">Erinnerung zum Unterschreiben</button>`:''}
+  ${!r.protocol&&!f?`<button class="btn ghost" type="button" data-mail="${role}">${sent?'Einladung erneut anzeigen':'Einladung vorbereiten'}</button>`:''}
+  ${!f&&sent&&!r.protocol?`<button class="btn ghost" type="button" data-mail="${role}r">Erinnerung</button>`:''}
   ${f&&!r.protocol?`<button class="btn ghost" type="button" data-reopen="${role}">Wieder öffnen</button>`:''}</div>
   <div id="mailslot_${role}"></div></article>`};
  const both=fsub(id,'self')&&fsub(id,'mgr');
@@ -849,10 +811,7 @@ async function finalize(){
   avg:{ma:avgA(emp,area),vg:avgA(mgr,area),final:avgFinal(w.final,area)},finalized_by:S.me.id,finalized_on:new Date().toISOString()};
  const hash=await sha(JSON.stringify(protocol));
  await write(()=>API.updateReview(id,{protocol,hash}));
- meet=null;
- const fails=await sendAuto({...r,protocol},['self','mgr'],'sign');
- toast(fails.length?'Protokoll abgeschlossen. Mail nicht versendet: '+fails.join('; '):(API.demo?'Protokoll abgeschlossen. Demo: Bitte um Unterschrift wäre jetzt versendet':'Protokoll abgeschlossen. Beide wurden per E-Mail um ihre Unterschrift gebeten.'));
- go('p-'+id);
+ meet=null;toast('Protokoll abgeschlossen');go('p-'+id);
 }
 
 /* ---------- Protokoll und Unterschriften ---------- */
@@ -897,12 +856,9 @@ document.addEventListener('click',async e=>{
  const t=e.target;const c=s=>t.closest(s);
  if(t.id==='logout'){await API.signOut();location.hash='';S.me=null;viewLogin();return}
  if(t.id==='lg_again')return loginSubmit(true);
- if(c('[data-mail]')){const [role,kind]=c('[data-mail]').dataset.mail.split('|');const slot=$('#mailslot_'+role);
-  if(slot.innerHTML&&slot.dataset.kind===kind){slot.innerHTML='';return}slot.dataset.kind=kind;slot.innerHTML=mailBox(S.reviews[curId()],role,kind);$('#mb_'+role+'_'+kind).focus();return}
- if(c('[data-send]')){const b=c('[data-send]');const [role,kind]=b.dataset.send.split('|');const k=role+'_'+kind;const id=curId();const r=S.reviews[id];
-  b.disabled=true;b.textContent='Wird versendet …';
-  try{await API.sendMail(id,role,kind,$('#ms_'+k).value,$('#mb_'+k).value);toast(API.demo?'Demo: E-Mail wäre jetzt versendet':MAILKIND[kind]+' an '+pn(role==='self'?r.emp_id:r.mgr_id)+' versendet');const y=scrollY;await viewReview(id);scrollTo(0,y)}
-  catch(x){console.error(x);b.disabled=false;b.textContent='Jetzt per E-Mail senden';toast(errText(x))}return}
+ if(c('[data-copy]')){const k=c('[data-copy]').dataset.copy;const subj=$('#mail_'+k+' .subj').textContent;const body=$('#mailbody_'+k).textContent;
+  try{await navigator.clipboard.writeText('Betreff: '+subj+'\n\n'+body);toast('Text kopiert')}catch(x){const s=getSelection(),rg=document.createRange();rg.selectNodeContents($('#mailbody_'+k));s.removeAllRanges();s.addRange(rg);toast('Text markiert. Mit Cmd+C bzw. Ctrl+C kopieren.')}return}
+ if(c('[data-mail]')){const k=c('[data-mail]').dataset.mail;const role=k.replace('r','');const slot=$('#mailslot_'+role);slot.innerHTML=slot.innerHTML?'':mailBox(S.reviews[curId()],role,k.endsWith('r'));return}
  if(c('[data-sent]'))return markSent(c('[data-sent]').dataset.sent);
  if(c('[data-reopen]'))return reopen(c('[data-reopen]').dataset.reopen);
  if(c('[data-ptoggle]')){const p=S.people[c('[data-ptoggle]').dataset.ptoggle];await write(()=>API.updatePerson(p.id,{active:!p.active}));return viewPeople()}
