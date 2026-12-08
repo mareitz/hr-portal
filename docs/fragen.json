@@ -1,0 +1,436 @@
+{
+ "AREAS": {
+  "shop": "Shop",
+  "ws": "Werkstatt",
+  "both": "Shop und Werkstatt"
+ },
+ "LEVELS": {
+  "jun": "Junior",
+  "fk": "Fachkraft",
+  "sr": "Senior / Werkstattleiter"
+ },
+ "LEVEL_INFO": {
+  "jun": "bis ca. 2 Jahre Berufserfahrung, Quereinsteiger/innen. Arbeitet nach Anleitung sorgfältig und zuverlässig, lernt Abläufe und Sortiment kennen und fragt bei Unklarheiten nach.",
+  "fk": "ca. 2–5 Jahre Berufserfahrung inkl. Lehre EFZ. Erledigt Standardaufgaben vollständig selbständig, teilt Wissen im Team und bringt Verbesserungen ein.",
+  "sr": "ab ca. 5 Jahren und/oder Zusatzverantwortung. Löst komplexe Fälle, gibt Fachwissen aktiv weiter, führt Neue und Lernende ein und übernimmt Verantwortung über die eigene Arbeit hinaus."
+ },
+ "PERF": [
+  [
+   5,
+   "Anforderungen weit übertroffen",
+   "Übertrifft die Erwartungen der eigenen Erfahrungsstufe deutlich und dauerhaft, ist Vorbild für andere."
+  ],
+  [
+   4,
+   "Anforderungen übertroffen",
+   "Übertrifft die Erwartungen der eigenen Erfahrungsstufe in wesentlichen Punkten."
+  ],
+  [
+   3,
+   "Anforderungen voll erfüllt",
+   "Erfüllt die Erwartungen der eigenen Erfahrungsstufe vollständig. Das ist die erwartete Leistung."
+  ],
+  [
+   2,
+   "Anforderungen teilweise erfüllt",
+   "Erfüllt die Erwartungen der eigenen Erfahrungsstufe nur teilweise, Verbesserung ist nötig."
+  ],
+  [
+   1,
+   "Anforderungen nicht erfüllt",
+   "Liegt deutlich unter den Erwartungen der eigenen Erfahrungsstufe, Massnahmen sind nötig."
+  ],
+  [
+   0,
+   "Nicht beurteilbar",
+   "Kriterium trifft auf die Funktion nicht zu oder konnte im Zeitraum nicht beobachtet werden."
+  ]
+ ],
+ "PERF_SHORT": {
+  "1": "nicht erfüllt",
+  "2": "teilweise erfüllt",
+  "3": "voll erfüllt",
+  "4": "übertroffen",
+  "5": "weit übertroffen",
+  "0": "n.b."
+ },
+ "AGREE": [
+  [
+   1,
+   "trifft nicht zu"
+  ],
+  [
+   2,
+   "trifft eher nicht zu"
+  ],
+  [
+   3,
+   "teils-teils"
+  ],
+  [
+   4,
+   "trifft eher zu"
+  ],
+  [
+   5,
+   "trifft voll zu"
+  ]
+ ],
+ "LV_LAB": {
+  "alle": "Alle",
+  "fk": "Fachkraft",
+  "sr": "Senior",
+  "fksr": "Fachkraft, Senior"
+ },
+ "MODULES": [
+  {
+   "id": "A1",
+   "mod": "core",
+   "title": "A1 Kernkriterien (für alle)",
+   "crit": [
+    {
+     "id": "k1",
+     "no": 1,
+     "t": "Kundenorientierung und Beratung",
+     "l": [
+      [
+       "alle",
+       "Begegnet der Kundschaft freundlich und spricht sie aktiv an. Klärt Bedürfnisse, Einsatzzweck und Sonderwünsche. Erklärt verständlich, was gemacht wird und was es kostet."
+      ],
+      [
+       "fk",
+       "Berät auch bei komplexeren Anliegen selbständig. Bleibt bei Reklamationen ruhig und lösungsorientiert."
+      ],
+      [
+       "sr",
+       "Übernimmt schwierige Kundensituationen und Eskalationen. Ist Vorbild im Kundenkontakt."
+      ]
+     ]
+    },
+    {
+     "id": "k2",
+     "no": 2,
+     "t": "Teamwork und Kommunikation",
+     "l": [
+      [
+       "alle",
+       "Hilft ohne Aufforderung. Gibt Informationen vollständig weiter (Übergaben, Kundenabsprachen). Spricht Probleme offen und sachlich an. Fragt bei Unklarheiten nach."
+      ],
+      [
+       "fksr",
+       "Teilt Fachwissen im Team und bringt Verbesserungsvorschläge ein. Fördert die Zusammenarbeit zwischen Shop, Büro und Werkstatt."
+      ]
+     ]
+    },
+    {
+     "id": "k3",
+     "no": 3,
+     "t": "Zuverlässigkeit und Flexibilität",
+     "l": [
+      [
+       "alle",
+       "Hält Absprachen, Termine und Fristen ein und ist pünktlich. Zeigt Flexibilität und Einsatzbereitschaft, z. B. in der Hochsaison."
+      ],
+      [
+       "fk",
+       "Plant die eigene Arbeit so, dass Zusagen an die Kundschaft eingehalten werden."
+      ],
+      [
+       "sr",
+       "Übernimmt bei Engpässen Verantwortung für die Koordination im Team."
+      ]
+     ]
+    },
+    {
+     "id": "k4",
+     "no": 4,
+     "t": "Fachkompetenz und Lernbereitschaft",
+     "l": [
+      [
+       "alle",
+       "Beherrscht die Grundlagen und kennt das Hauptsortiment. Lernt aktiv dazu und wendet Gelerntes an. Hält sich bei neuen Technologien (z. B. E-Bike-Systeme) auf dem Laufenden."
+      ],
+      [
+       "fk",
+       "Ermittelt Einsatzzweck und Grösse des Fahrrads für die Kundschaft sicher. Verfügt über breites Fachwissen."
+      ],
+      [
+       "sr",
+       "Hat vertieftes Wissen in mindestens einem Spezialgebiet. Ist Ansprechperson für knifflige Fälle und bringt neues Wissen ins Team."
+      ]
+     ]
+    },
+    {
+     "id": "k5",
+     "no": 5,
+     "t": "Arbeitsqualität und Selbständigkeit",
+     "l": [
+      [
+       "alle",
+       "Arbeitet sorgfältig und hält Vorgaben ein. Kennt die Grenzen der eigenen Entscheidungskompetenz und holt rechtzeitig Hilfe."
+      ],
+      [
+       "fk",
+       "Arbeitet selbständig und speditiv, setzt Prioritäten. Nacharbeit und Reklamationen sind selten. Erkennt Aufwand und Ertrag."
+      ],
+      [
+       "sr",
+       "Findet Lösungen für komplexe Probleme. Prüft die Arbeit weniger erfahrener Kolleginnen und Kollegen."
+      ]
+     ]
+    },
+    {
+     "id": "k6",
+     "no": 6,
+     "t": "Ordnung, Organisation und Sicherheit",
+     "l": [
+      [
+       "alle",
+       "Hält Arbeitsplatz und Werkzeug in Ordnung. Hält Sicherheitsvorgaben ein (z. B. Umgang mit Akkus) und geht sorgfältig mit Material und Kundeneigentum um. Arbeitet strukturiert und organisiert die eigenen Abläufe selbständig."
+      ],
+      [
+       "fksr",
+       "Achtet auf Ordnung und Sicherheit im ganzen Bereich und schlägt Verbesserungen der Abläufe vor."
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "A2",
+   "mod": "ws",
+   "title": "A2 Modul Werkstatt",
+   "crit": [
+    {
+     "id": "k7",
+     "no": 7,
+     "t": "Reparatur und Service",
+     "l": [
+      [
+       "alle",
+       "Arbeitet nach Herstellervorgaben (z. B. Drehmomente, Einstellwerte) und Anweisungen von Fachkräften und Vorgesetzten."
+      ],
+      [
+       "fk",
+       "Erledigt Standardreparaturen und Services selbständig in der geplanten Zeit. Führt vor jeder Übergabe die Endkontrolle durch."
+      ],
+      [
+       "sr",
+       "Löst komplexe Fehlersuchen (z. B. Elektronik, Federung). Kontrolliert Arbeiten weniger erfahrener Mechaniker/innen."
+      ]
+     ]
+    },
+    {
+     "id": "k8",
+     "no": 8,
+     "t": "Auftragsabwicklung und Dokumentation",
+     "l": [
+      [
+       "alle",
+       "Erfasst Arbeiten und Material vollständig im System. Erklärt bei der Übergabe, was gemacht wurde."
+      ],
+      [
+       "fk",
+       "Nimmt Aufträge selbständig entgegen und schätzt Aufwand und Kosten realistisch ein. Informiert die Kundschaft rechtzeitig bei Mehraufwand oder Mehrkosten."
+      ],
+      [
+       "sr",
+       "Koordiniert bei Bedarf die Werkstattplanung und die Termine."
+      ]
+     ]
+    },
+    {
+     "id": "k9",
+     "no": 9,
+     "t": "Material und Teile",
+     "l": [
+      [
+       "alle",
+       "Meldet fehlende Teile rechtzeitig. Geht sparsam mit Verbrauchsmaterial um."
+      ],
+      [
+       "fk",
+       "Bestellt Teile selbständig und rechtzeitig."
+      ],
+      [
+       "sr",
+       "Hat den Lagerbestand im Blick und kennt Alternativen bei Lieferengpässen oder Teuerungen."
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "A3",
+   "mod": "shop",
+   "title": "A3 Modul Shop",
+   "crit": [
+    {
+     "id": "k10",
+     "no": 10,
+     "t": "Verkaufsverhalten",
+     "l": [
+      [
+       "fk",
+       "Schlägt passendes Zubehör und Serviceleistungen vor. Fragt nach dem Abschluss, ohne zu drängen. Führt Beratungsverkäufe (z. B. Velokauf mit Probefahrt) selbständig zum Abschluss."
+      ],
+      [
+       "sr",
+       "Berät bei hochwertigen und komplexen Käufen (z. B. E-Bike, Anpassungen) und unterstützt andere im Verkauf."
+      ]
+     ]
+    },
+    {
+     "id": "k11",
+     "no": 11,
+     "t": "Fläche und Ware",
+     "l": [
+      [
+       "fk",
+       "Hält die Präsentation ordentlich. Preise und Beschriftungen sind korrekt. Ware wird zeitnah angenommen und aufgefüllt."
+      ],
+      [
+       "sr",
+       "Plant saisonale Umgestaltungen und erkennt Lücken im Sortiment."
+      ]
+     ]
+    },
+    {
+     "id": "k12",
+     "no": 12,
+     "t": "Kasse und Administration",
+     "l": [
+      [
+       "fk",
+       "Hält Kassen- und Abrechnungsprozesse korrekt ein (Belege, Zahlungsarten, Tagesabschluss). Erfasst Garantie- und Retourenfälle vollständig. Wickelt Garantie- und Retourenfälle selbständig mit den Lieferanten ab."
+      ],
+      [
+       "sr",
+       "Ist Ansprechperson bei Unklarheiten an der Kasse und in der Administration."
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "PARTS": [
+  {
+   "id": "B",
+   "title": "Teil B – Rückmeldung an die/den Vorgesetzte/n",
+   "items": [
+    {
+     "id": "b1",
+     "t": "Meine/mein Vorgesetzte/r gibt mir klare Aufträge und Prioritäten."
+    },
+    {
+     "id": "b2",
+     "t": "Ich erhalte regelmässig und konstruktiv Feedback zu meiner Arbeit."
+    },
+    {
+     "id": "b3",
+     "t": "Bei Fragen und Problemen ist meine/mein Vorgesetzte/r erreichbar und unterstützt mich."
+    },
+    {
+     "id": "b4",
+     "t": "Ich werde rechtzeitig über Wichtiges informiert (z. B. Planung, Änderungen)."
+    },
+    {
+     "id": "b5",
+     "t": "Alle im Team werden fair und respektvoll behandelt."
+    },
+    {
+     "id": "b6",
+     "t": "Meine Entwicklung wird gefördert."
+    }
+   ],
+   "texts": [
+    {
+     "id": "b_gut",
+     "t": "Was schätze ich an der Zusammenarbeit besonders?"
+    },
+    {
+     "id": "b_anders",
+     "t": "Was würde mir helfen bzw. was sollte meine/mein Vorgesetzte/r anders machen?"
+    }
+   ],
+   "hint": "Wer ein Thema lieber nicht im Beisein der/des Vorgesetzten ansprechen möchte, kann sich jederzeit separat an HR wenden."
+  },
+  {
+   "id": "C",
+   "title": "Teil C – Rückmeldung an die Firma",
+   "items": [
+    {
+     "id": "c1",
+     "t": "Werkzeug, Arbeitsmittel und Infrastruktur sind ausreichend und in gutem Zustand."
+    },
+    {
+     "id": "c2",
+     "t": "Die Abläufe zwischen Shop, Werkstatt und Büro funktionieren gut."
+    },
+    {
+     "id": "c3",
+     "t": "Einsatzplanung und Arbeitszeiten sind fair und rechtzeitig bekannt."
+    },
+    {
+     "id": "c4",
+     "t": "Ich werde ausreichend über Entwicklungen bei Eitzinger Sports informiert."
+    },
+    {
+     "id": "c5",
+     "t": "Die Weiterbildungsmöglichkeiten (z. B. Herstellerschulungen) sind ausreichend."
+    }
+   ],
+   "texts": [
+    {
+     "id": "c_gut",
+     "t": "Was läuft im Betrieb gut?"
+    },
+    {
+     "id": "c_verb",
+     "t": "Was sollten wir verbessern? Ideen und Vorschläge:"
+    }
+   ]
+  },
+  {
+   "id": "D",
+   "title": "Teil D – Arbeitszufriedenheit",
+   "items": [
+    {
+     "id": "d1",
+     "t": "Ich bin mit meinen Aufgaben zufrieden."
+    },
+    {
+     "id": "d2",
+     "t": "Meine Arbeitsbelastung ist angemessen."
+    },
+    {
+     "id": "d3",
+     "t": "Ich fühle mich im Team wohl."
+    },
+    {
+     "id": "d4",
+     "t": "Meine Arbeit wird wertgeschätzt."
+    },
+    {
+     "id": "d5",
+     "t": "Insgesamt bin ich mit meiner Arbeitssituation zufrieden.",
+     "key": true
+    }
+   ],
+   "texts": [
+    {
+     "id": "d_motiv",
+     "t": "Was motiviert mich bei der Arbeit besonders?"
+    },
+    {
+     "id": "d_belast",
+     "t": "Was belastet mich?"
+    },
+    {
+     "id": "d_entw",
+     "t": "Welche Entwicklungs- oder Weiterbildungswünsche habe ich?"
+    }
+   ]
+  }
+ ]
+}

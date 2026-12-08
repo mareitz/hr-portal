@@ -1,126 +1,59 @@
-# Feedbackgespräche online stellen (Supabase + GitHub Pages)
+# Feedbackgespräche: Einrichtung und Ablauf
 
-Ergebnis: Eine eigene Webadresse (z. B. `https://mareitz.github.io/hr-portal/`). Mitarbeitende öffnen den Link aus der Einladung, geben ihre E-Mail-Adresse ein und melden sich mit einem Code an, den sie per Mail erhalten. Ein Claude-Konto oder ein Passwort braucht niemand.
+## So funktioniert es
 
-Zeitbedarf: ca. 45 Minuten. Kosten: Supabase und GitHub sind im Gratis-Plan ausreichend.
+1. **HR** öffnet `https://mareitz.github.io/hr-portal/hr.html`, meldet sich mit dem HR-Passwort an und legt ein Gespräch an. Dabei entsteht in Notion unter *Administration → Personal → Mitarbeiter-Gespräche → Feedbackgespräche* eine Seite für dieses Gespräch.
+2. Die HR-Seite zeigt zwei **persönliche Links** (Mitarbeiter/in und Vorgesetzte/r) mit fertigem Mailtext. HR verschickt sie über Outlook.
+3. Beide füllen ihr Formular aus, ohne Konto. Der Entwurf bleibt auf ihrem Gerät gespeichert. Nach dem Abgeben können sie ihre Antworten **als PDF speichern**. Der Link ist danach gesperrt.
+4. In der Notion-Seite erscheint automatisch die **Gegenüberstellung**: Teil A mit MA, VG und einer leeren Spalte «Final», Abweichungen von 2 oder mehr Stufen sind mit ⚠️ markiert. Darunter die Teile B–D.
+5. **Gespräch**: HR zeigt die Notion-Seite, trägt die Final-Werte, Vereinbarungen und Bemerkungen ein.
+6. **Unterschrift**: In Notion oben rechts **••• → Exportieren → PDF**. Das PDF in Acrobat Reader öffnen, **Ausfüllen & unterschreiben**, alle drei unterschreiben (am einfachsten direkt im Gespräch auf einem Gerät).
+7. Das unterschriebene PDF in der Notion-Seite bei **Unterschriebenes Protokoll** ablegen und den Status auf **Abgeschlossen** setzen. Danach sind beide Links gesperrt.
 
-## Was wo liegt
+Die Bonusberechnung macht HR separat.
 
-| Datei | Zweck |
-|---|---|
-| `supabase/schema.sql` | Datenbank mit allen Zugriffsregeln. Einmal ausführen. |
-| `docs/index.html` | Die App. |
-| `docs/config.js` | Verbindung zur Datenbank. Hier tragen Sie zwei Werte ein. |
+**Wieder öffnen:** Hat jemand zu früh abgegeben, auf der HR-Seite beim Gespräch «Wieder öffnen». Die Person ändert ihre Antworten über denselben Link. Bereits eingetragene Final-Werte bleiben beim Neuaufbau der Gegenüberstellung erhalten, andere Änderungen im Bereich «Gegenüberstellung» nicht. Notizen deshalb unter «Abschluss» festhalten.
 
-Ist `config.js` leer, läuft die App im **Demo-Modus** mit Beispieldaten. So können Sie alles ausprobieren, ohne dass etwas gespeichert wird.
+**Wer sieht was:** Mitarbeitende und Vorgesetzte sehen nur ihr eigenes Formular. Notion sieht nur, wer im Workspace Zugriff auf die Datenbank hat. Gäste in Ihrem Workspace sehen die Datenbank nicht, solange Sie sie nicht mit ihnen teilen.
 
 ---
 
-## 1. Supabase-Projekt anlegen
+## Einmalige Einrichtung
 
-1. Auf [supabase.com](https://supabase.com) ein Konto erstellen (am besten mit einer Firmenadresse).
-2. **New project**: Name z. B. `feedbackgespraeche`, ein starkes Datenbank-Passwort wählen und sicher ablegen.
-3. **Region**: *Zurich (eu-central-2)*, falls angeboten, sonst *Frankfurt (eu-central-1)*. Die Daten bleiben so in der Schweiz bzw. der EU (wichtig für das revDSG).
-4. Warten, bis das Projekt bereit ist (1–2 Minuten).
+### 1. Notion-Integration
 
-## 2. Datenbank einrichten
+1. [notion.so/profile/integrations](https://www.notion.so/profile/integrations) öffnen → **Neue Integration**.
+2. Name `Feedbackgespräche`, Ihren Workspace wählen, Typ **Intern** → Speichern.
+3. Unter *Funktionen* müssen **Inhalte lesen**, **Inhalte aktualisieren** und **Inhalte einfügen** aktiv sein. Benutzerinformationen braucht es nicht.
+4. Den **Internal Integration Secret** (beginnt mit `ntn_`) kopieren. Er kommt in Schritt 2 in Cloudflare, sonst nirgends hin.
+5. In Notion die Datenbank **Feedbackgespräche** öffnen → oben rechts **•••** → **Verbindungen** → `Feedbackgespräche` hinzufügen.
 
-1. In Supabase links **SQL Editor** → **New query**, den ganzen Inhalt von `supabase/schema.sql` einfügen.
-2. **Im SQL Editor** (nicht in der Datei, denn das Repository ist öffentlich) ganz unten Ihre eigene E-Mail-Adresse und Ihren Namen eintragen und **Run** klicken:
-   ```sql
-   values (lower('ihre.adresse@firma.ch'), 'Vorname Nachname', true)
-   ```
-3. Es sollte «Success. No rows returned» erscheinen. Unter **Table Editor** sehen Sie jetzt die Tabellen `people`, `reviews`, `forms` und `signatures`, in `people` steht Ihr Eintrag.
+### 2. Cloudflare Worker
 
-Das Skript kann bei Bedarf erneut ausgeführt werden, bestehende Daten bleiben erhalten.
+1. Auf [dash.cloudflare.com](https://dash.cloudflare.com) ein Gratis-Konto anlegen.
+2. **Workers & Pages → Create → Worker**, Name `feedbackgespraeche`, **Deploy**.
+3. **Edit code**, den ganzen Inhalt von `worker/worker.js` einfügen, **Deploy**.
+4. Im Worker unter **Settings → Variables and Secrets** drei Einträge vom Typ **Secret** anlegen:
+   - `NOTION_TOKEN`: der Schlüssel aus Schritt 1
+   - `HR_PASSWORD`: ein Passwort für die HR-Seite (mindestens 12 Zeichen)
+   - `LINK_SECRET`: ein langer Zufallswert, z. B. im Terminal erzeugt mit `openssl rand -base64 32`
+5. Die Adresse des Workers notieren (z. B. `https://feedbackgespraeche.ihr-name.workers.dev`).
 
-## 3. Anmeldung per E-Mail-Code einstellen
+Wichtig: Wird `LINK_SECRET` später geändert, werden alle bereits verschickten Links ungültig.
 
-1. **Authentication → Sign In / Providers → Email**: *Enable Email provider* ist eingeschaltet. *Confirm email* eingeschaltet lassen.
-2. **Authentication → Emails → Templates**: In den Vorlagen **Magic Link** und **Confirm signup** den Text so anpassen, dass der Code drinsteht, z. B.:
+### 3. Worker-Adresse eintragen
 
-   Betreff: `Ihr Anmeldecode für die Feedbackgespräche`
+In `docs/config.js` bei `apiUrl` die Worker-Adresse eintragen und auf GitHub hochladen. Nach ca. einer Minute ist die Seite aktualisiert.
 
-   ```html
-   <p>Guten Tag</p>
-   <p>Ihr Anmeldecode lautet: <strong style="font-size:22px">{{ .Token }}</strong></p>
-   <p>Geben Sie ihn auf der Anmeldeseite ein. Der Code ist eine Stunde gültig.</p>
-   <p>Falls Sie keine Anmeldung angefordert haben, können Sie diese Mail ignorieren.</p>
-   ```
-   Wichtig ist `{{ .Token }}`. Den Link (`{{ .ConfirmationURL }}`) können Sie entfernen.
-3. **Authentication → URL Configuration**: *Site URL* auf die spätere Adresse der App setzen (nach Schritt 6 nachtragen).
+---
 
-## 4. E-Mail-Versand über Ihren eigenen Server (nötig)
+## Änderungen
 
-Der eingebaute Mailversand von Supabase ist nur zum Testen gedacht (wenige Mails pro Stunde, oft im Spam). Darum unter **Authentication → Emails → SMTP Settings** *Enable custom SMTP* einschalten:
-
-- **Microsoft 365**: Host `smtp.office365.com`, Port `587`, Benutzer = Postfach (z. B. `hr@firma.ch`), Passwort des Postfachs. Im Microsoft-365-Admin-Center muss für dieses Postfach *Authentifiziertes SMTP* erlaubt sein.
-- **Alternative** ohne Eingriff ins eigene Mailsystem: [Resend](https://resend.com) oder [Brevo](https://brevo.com) (Gratis-Kontingent reicht). Dort Ihre Domain bestätigen und die angezeigten SMTP-Daten übernehmen.
-- *Sender email* z. B. `hr@firma.ch`, *Sender name* z. B. `HR Eitzinger Sports`.
-
-Danach unter **Authentication → Rate Limits** den Wert für E-Mails auf z. B. 30 pro Stunde erhöhen.
-
-## 5. Verbindung eintragen
-
-1. In Supabase **Project Settings → API** (bzw. *Data API* und *API Keys*):
-   - **Project URL** kopieren, z. B. `https://abcd1234.supabase.co`
-   - den **anon / public** Key kopieren (oder den neuen *publishable* Key `sb_publishable_…`)
-2. Datei `docs/config.js` öffnen und eintragen:
-   ```js
-   window.APP_CONFIG = {
-     supabaseUrl: 'https://abcd1234.supabase.co',
-     supabaseAnonKey: 'eyJhbGciOi…',
-     appUrl: ''   // nach Schritt 6 ergänzen
-   };
-   ```
-
-> **Niemals** den *service_role*- bzw. *secret*-Key in `config.js` eintragen. Der anon-Key darf öffentlich sein, weil die Zugriffsregeln in der Datenbank alles absichern.
-
-## 6. App veröffentlichen (GitHub Pages)
-
-Das Projekt liegt in einem öffentlichen GitHub-Repository. Bei jeder Änderung im Ordner `docs/` veröffentlicht GitHub die App automatisch (Dauer ca. 1 Minute).
-
-1. Die Adresse der App steht im Repository unter **Settings → Pages**, z. B. `https://mareitz.github.io/hr-portal/`.
-2. Diese Adresse in `config.js` bei `appUrl` eintragen und in Supabase als *Site URL* (Schritt 3.3).
-3. Änderungen speichern und hochladen:
-   ```bash
-   git add docs/config.js && git commit -m "Supabase verbinden" && git push
-   ```
-   Oder direkt auf github.com die Datei `docs/config.js` öffnen, auf den Stift klicken, ändern und *Commit changes*.
-
-URL und anon-Key in `config.js` sind öffentlich einsehbar. Das ist so vorgesehen: Ohne Anmeldung liefert die Datenbank nichts.
-
-Optional: Eine eigene Subdomain wie `feedback.eitzinger.ch` unter **Settings → Pages → Custom domain** hinterlegen (beim Domain-Anbieter einen CNAME auf `mareitz.github.io` setzen).
-
-**Nie ins Repository**: Personendaten, Exporte aus Supabase, den service_role-Key.
-
-## 7. Erster Test
-
-1. Die Adresse öffnen, Ihre E-Mail-Adresse eingeben, Code aus der Mail eintippen. Sie sehen die HR-Übersicht.
-2. Unter **Personen** sich selbst sehen und eine Kollegin oder einen Kollegen sowie eine zweite Person (als Vorgesetzte/r) erfassen.
-3. **Neues Gespräch planen**, Einladung vorbereiten und mit «Im Mailprogramm öffnen» verschicken.
-4. Die Testperson meldet sich an, füllt einen Teil aus und speichert den Entwurf. Prüfen Sie: In der HR-Übersicht steht weiterhin «Offen» (Entwürfe sieht HR nicht).
-5. Nach dem Abgeben sehen Sie die Antworten. Die/der Vorgesetzte sieht die Antworten der Mitarbeiterin / des Mitarbeiters nicht.
-6. Testgespräch führen, Protokoll abschliessen und von allen drei unterschreiben lassen. Achtung: Ein Gespräch mit abgeschlossenem Protokoll lässt sich nicht mehr löschen (gewollt). Brechen Sie ein reines Testgespräch darum vor dem Abschluss ab und löschen Sie es.
-
-## Wer sieht was
-
-| | Mitarbeiter/in | Vorgesetzte/r | HR |
-|---|---|---|---|
-| Eigenes Formular (Entwurf) | ✓ | ✓ | – |
-| Abgegebenes Formular der anderen Person | – | – | ✓ |
-| Gesprächsnotizen während des Gesprächs | – | – | ✓ |
-| Protokoll nach Abschluss | ✓ | ✓ | ✓ |
-| Bonusberechnung | – | – | ✓ |
-| Personenliste | nur sich selbst | nur sich selbst | ✓ |
-
-Diese Regeln setzt die Datenbank durch, nicht nur die Oberfläche. Ein abgegebenes Formular kann nur geändert werden, wenn HR es wieder öffnet. Ein abgeschlossenes Protokoll kann niemand mehr ändern, auch HR nicht. Der Zeitpunkt der Unterschrift wird vom Server gesetzt.
+- **Fragen ändern:** in `docs/fragen.json`. Formular und Notion-Gegenüberstellung übernehmen die Änderung automatisch. Laufende Gespräche nicht während der Ausfüllphase ändern.
+- **Worker ändern:** `worker/worker.js` im Cloudflare-Editor ersetzen und **Deploy**.
 
 ## Betrieb und Datenschutz
 
-- **Neue Mitarbeitende**: unter *Personen* erfassen. Nur erfasste und aktive Adressen kommen in die App. Austritte deaktivieren statt löschen, die Protokolle bleiben erhalten.
-- **Weitere HR-Personen**: bei der Person «HR-Rechte geben».
-- **Datensicherung**: Im Gratis-Plan macht Supabase keine abrufbaren Backups. Empfehlung: halbjährlich nach den Gesprächen in Supabase unter *Table Editor* jede Tabelle als CSV exportieren und im HR-Laufwerk ablegen, oder auf den Pro-Plan (ca. 25 USD/Monat, tägliche Backups) wechseln.
-- **Inaktivität**: Gratis-Projekte werden nach 7 Tagen ohne Zugriff pausiert. Sie lassen sich im Dashboard mit einem Klick wieder starten. Wer das vermeiden will, nimmt den Pro-Plan.
-- **Datenschutzerklärung**: Mitarbeitende darüber informieren, dass die Daten bei Supabase (Region Zürich/Frankfurt) gespeichert werden. Mit Supabase lässt sich unter *Organization → Legal Documents* ein Auftragsverarbeitungsvertrag (DPA) abschliessen.
-- **Zugang mit fremder Adresse**: Wer eine nicht erfasste Adresse eingibt, erhält zwar einen Code, sieht danach aber nur «Kein Zugang». Solche Einträge können Sie unter *Authentication → Users* löschen.
+- Cloudflare leitet die Antworten nur weiter und speichert nichts. Gespeichert wird in Notion (Server in den USA). Die Mitarbeitenden sollten das wissen, z. B. mit einem Satz in der Einladung oder im Personalreglement.
+- Die Links sind persönlich und lassen sich nicht erraten. Wer einen Link hat, kann das Formular bis zur Abgabe ausfüllen. Darum Links nur direkt an die Person schicken.
+- HR-Passwort ändern: in Cloudflare das Secret `HR_PASSWORD` neu setzen.

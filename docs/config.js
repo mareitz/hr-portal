@@ -1,9 +1,5 @@
-// Verbindung zu Supabase. Werte aus Supabase → Project Settings → API kopieren.
-// Der «anon public» Key ist für den Browser gedacht. Den «service_role» Key NIE hier eintragen.
-// Solange supabaseUrl leer ist, startet die App im Demo-Modus mit Beispieldaten.
+// Adresse des Cloudflare Workers, z. B. 'https://feedbackgespraeche.ihr-name.workers.dev'
+// Leer lassen = Demo-Modus (nichts wird gespeichert ausser im eigenen Browser).
 window.APP_CONFIG = {
-  supabaseUrl: 'https://vdknwpexiuypvputlnox.supabase.co',
-  supabaseAnonKey: 'sb_publishable_-a1zzt_k5-n0HzCseU94KQ_KOjxeyTz',
-  // Adresse, unter der die App erreichbar ist (für die Einladungs-Mails), z. B. 'https://mareitz.github.io/hr-portal/'
-  appUrl: 'https://mareitz.github.io/hr-portal/'
+  apiUrl: ''
 };

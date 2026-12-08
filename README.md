@@ -1,12 +1,13 @@
 # Feedbackgespräche Shop & Werkstatt
 
-Web-App für die halbjährlichen Feedbackgespräche: Einladung durch HR, Selbsteinschätzung und Einschätzung der/des Vorgesetzten unabhängig voneinander, Vergleich im Gespräch, Protokoll mit drei elektronischen Unterschriften und Bonusberechnung.
+Formulare für die halbjährlichen Feedbackgespräche. Mitarbeitende und Vorgesetzte füllen ihr Formular über einen persönlichen Link aus, ohne Konto und ohne Passwort. Die Antworten landen in der Notion-Datenbank «Feedbackgespräche», wo pro Gespräch die Gegenüberstellung und das Protokoll entstehen. Unterschrieben wird das als PDF exportierte Protokoll in Acrobat Reader.
 
-- `docs/` – die App (statisches HTML, Daten in Supabase). GitHub Pages veröffentlicht diesen Ordner automatisch.
-- `supabase/schema.sql` – Datenbank und Zugriffsregeln.
-- `ANLEITUNG.md` – Einrichtung Schritt für Schritt.
-- `index.html` – ältere Version als claude.ai-Artifact.
+- `docs/index.html` – Formular für Mitarbeitende und Vorgesetzte
+- `docs/hr.html` – HR-Seite (mit Passwort): Gespräche anlegen, Links und Mailtext, Stand
+- `docs/fragen.json` – alle Fragen und Skalen (eine Quelle für Formular und Worker)
+- `worker/worker.js` – Cloudflare Worker, schreibt in Notion
+- `ANLEITUNG.md` – Einrichtung und Ablauf
 
-Ist `docs/config.js` leer, läuft die App im Demo-Modus mit Beispieldaten.
+Ist in `docs/config.js` keine Worker-Adresse eingetragen, laufen Formular und HR-Seite im Demo-Modus.
 
-Personendaten liegen ausschliesslich in der Supabase-Datenbank, nie in diesem Repository.
+Personendaten und Antworten liegen ausschliesslich in Notion, nie in diesem Repository. Secrets liegen nur im Cloudflare Worker.
