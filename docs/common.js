@@ -30,7 +30,7 @@ async function api(method, path, body, auth) {
       method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(auth ? { Authorization: 'Bearer ' + auth } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch { throw Object.assign(new Error('Keine Verbindung zum Server. Bitte prüfen Sie die Internetverbindung und versuchen Sie es nochmals.'), { status: 0 }); }
+  } catch { throw Object.assign(new Error('Keine Verbindung zum Server. Bitte prüf deine Internetverbindung und versuch es nochmals.'), { status: 0 }); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(j.error || 'Fehler ' + res.status), { status: res.status });
   return j;
@@ -43,8 +43,8 @@ const Demo = {
     let d = JSON.parse(localStorage.getItem(this.key) || 'null');
     if (!d) {
       d = { reviews: [] };
-      d.reviews.push(this.mk({ emp: 'Luca Meier', mgr: 'Anna Brunner', hr: 'Sandra Keller', period: '1. Halbjahr 2027', area: 'ws', level: 'fk', due: ds(new Date(Date.now() + 9 * 864e5)), meeting: ds(new Date(Date.now() + 14 * 864e5)) + 'T14:00' }));
-      d.reviews.push(this.mk({ emp: 'Nina Graf', mgr: 'Anna Brunner', hr: 'Sandra Keller', period: '1. Halbjahr 2027', area: 'shop', level: 'jun', due: ds(new Date(Date.now() + 9 * 864e5)), meeting: ds(new Date(Date.now() + 15 * 864e5)) + 'T09:30' }));
+      d.reviews.push(this.mk({ emp: 'Luca Meier', mgr: 'Anna Brunner', hr: 'Sandra Keller', period: '2026', area: 'ws', level: 'fk', due: ds(new Date(Date.now() + 9 * 864e5)), meeting: ds(new Date(Date.now() + 14 * 864e5)) + 'T14:00' }));
+      d.reviews.push(this.mk({ emp: 'Nina Graf', mgr: 'Anna Brunner', hr: 'Sandra Keller', period: '2026', area: 'shop', level: 'jun', due: ds(new Date(Date.now() + 9 * 864e5)), meeting: ds(new Date(Date.now() + 15 * 864e5)) + 'T09:30' }));
       this.save(d);
     }
     return d;
@@ -69,7 +69,7 @@ const Demo = {
       const r = find(q.g); const role = q.r; if (!['ma', 'vg'].includes(role)) err(400, 'Dieser Link ist unvollständig.');
       const info = { role, emp: r.emp, mgr: r.mgr, hr: r.hr, period: r.period, area: r.area, level: r.level, due: r.due, meeting: r.meeting, state: r.status === 'Abgeschlossen' ? 'closed' : r.sub[role] ? 'submitted' : 'open', submitted: r.sub[role] };
       if (method === 'GET') return { ...info, answers: r.answers[role] };
-      if (info.state !== 'open') err(409, 'Dieses Formular wurde bereits abgegeben. Für Änderungen wenden Sie sich bitte an HR.');
+      if (info.state !== 'open') err(409, 'Dieses Formular wurde bereits abgegeben. Für Änderungen melde dich bitte bei HR.');
       const now = new Date().toISOString(); r.answers[role] = body.answers; r.sub[role] = now;
       if (r.sub.ma && r.sub.vg) r.status = 'Bereit fürs Gespräch';
       this.save(d); return { ok: true, submitted: now, answers: body.answers };

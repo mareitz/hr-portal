@@ -27,7 +27,7 @@ function logout() { pw = ''; sessionStorage.removeItem(PWKEY); $('#logout').hidd
 $('#logout').onclick = logout;
 
 function loginView(msg) {
-  app.innerHTML = `<form class="narrow" id="lf"><h1>HR-Bereich</h1><p class="sub">Gespräche planen, Links verschicken und den Stand verfolgen. Die Antworten selbst sehen Sie in Notion.</p>
+  app.innerHTML = `<form class="narrow" id="lf"><h1>HR-Bereich</h1><p class="sub">Gespräche planen, Links verschicken und den Stand verfolgen. Die Antworten selbst siehst du in Notion.</p>
    ${msg ? `<div class="note bad" style="margin-bottom:16px">${esc(msg)}</div>` : ''}
    <div class="field"><label for="pw">Passwort</label><input type="password" id="pw" autocomplete="current-password" required></div>
    <button class="btn" type="submit">Anmelden</button>${DEMO ? '<p class="small">Demo-Modus: beliebiges Passwort eingeben.</p>' : ''}</form>`;
@@ -41,7 +41,7 @@ function loginView(msg) {
 }
 
 const workdaysAhead = n => { const d = new Date(); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return ds(d); };
-const defPeriod = () => { const d = new Date(); return (d.getMonth() < 6 ? '1. Halbjahr ' : '2. Halbjahr ') + d.getFullYear(); };
+const defPeriod = () => String(new Date().getFullYear());
 const statusChip = r => r.status === 'Abgeschlossen' ? '<span class="chip ok">Abgeschlossen</span>' : r.status === 'Bereit fürs Gespräch' ? '<span class="chip y">Bereit fürs Gespräch</span>' : '<span class="chip">Formulare offen</span>';
 const subChip = (r, role) => r.sub[role] ? `<span class="chip ok">Abgegeben ${esc(fd(r.sub[role]))}</span>` : (r.due && r.due < ds(new Date()) ? '<span class="chip bad">Überfällig</span>' : '<span class="chip">Offen</span>');
 
@@ -55,56 +55,31 @@ function render() {
   const rows = reviews.map(r => `<tr class="rowlink ${openId === r.id ? 'on' : ''}" data-id="${r.id}" tabindex="0"><td><b>${esc(r.emp)}</b><div class="small">VG: ${esc(r.mgr)}</div></td><td>${esc(r.period)}</td><td class="nowrap">${esc(r.meeting ? fdt(r.meeting) : '–')}</td><td>${subChip(r, 'ma')}</td><td>${subChip(r, 'vg')}</td><td>${statusChip(r)}</td></tr>
    ${openId === r.id ? `<tr><td colspan="6" style="padding:0 0 18px">${detailHTML(r)}</td></tr>` : ''}`).join('');
   app.innerHTML = `<div class="btns" style="justify-content:space-between;margin-bottom:8px"><h1 style="margin:0">Gespräche</h1><div class="btns"><button class="btn" id="new">Neues Gespräch</button><button class="btn ghost" id="reload">Aktualisieren</button></div></div>
-   <p class="sub">Klicken Sie auf ein Gespräch für die Links und den Mailtext. Antworten, Gegenüberstellung und Protokoll finden Sie in Notion unter «Feedbackgespräche».</p>
-   ${reviews.length ? `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Mitarbeiter/in</th><th>Periode</th><th>Gespräch</th><th>Formular MA</th><th>Formular VG</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Noch keine Gespräche. Legen Sie mit «Neues Gespräch» das erste an.</div>'}`;
+   <p class="sub">Klick auf ein Gespräch für die beiden persönlichen Links. Antworten, Gegenüberstellung und Protokoll findest du in Notion unter «Feedbackgespräche».</p>
+   ${reviews.length ? `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Mitarbeiter/in</th><th>Periode</th><th>Gespräch</th><th>Formular MA</th><th>Formular VG</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Noch keine Gespräche. Leg mit «Neues Gespräch» das erste an.</div>'}`;
   $('#new').onclick = createView; $('#reload').onclick = list;
   app.querySelectorAll('tr.rowlink').forEach(tr => { const t = () => { openId = openId === tr.dataset.id ? null : tr.dataset.id; render(); }; tr.onclick = t; tr.onkeydown = e => { if (e.key === 'Enter') t(); }; });
   app.querySelectorAll('[data-act]').forEach(b => b.onclick = e => { e.stopPropagation(); act(b.dataset.act, b.dataset.role); });
 }
 
-function mailText(r, role) {
-  const ma = role === 'ma'; const due = fd(r.due); const when = r.meeting ? `Am ${fdt(r.meeting)}` : 'Demnächst';
-  const subj = ma ? `Feedbackgespräch ${r.period}: Ihre Selbsteinschätzung bis ${due}` : `Feedbackgespräch ${r.period}: Einschätzung von ${r.emp} bis ${due}`;
-  const intro = ma
-    ? `${when} findet Ihr Feedbackgespräch mit ${r.mgr} und mir statt. Zur Vorbereitung bitte ich Sie, das Formular auszufüllen:\n– Teil A: Selbsteinschätzung Ihrer Leistung (Funktion ${F.AREAS[r.area]}, Erfahrungsstufe ${F.LEVELS[r.level]})\n– Teil B: Rückmeldung an Ihre/n Vorgesetzte/n\n– Teil C: Rückmeldung an die Firma\n– Teil D: Arbeitszufriedenheit\nRechnen Sie mit rund 30 Minuten. Bewertungen mit 1, 2 oder 5 begründen Sie bitte mit einem konkreten Beispiel aus dem Beurteilungszeitraum.`
-    : `${when} findet das Feedbackgespräch mit ${r.emp} statt. Zur Vorbereitung bitte ich Sie, Teil A (Leistung) aus Ihrer Sicht auszufüllen. Funktion: ${F.AREAS[r.area]}, Erfahrungsstufe: ${F.LEVELS[r.level]}. Bewertungen mit 1, 2 oder 5 begründen Sie bitte mit einem konkreten Beispiel aus dem Beurteilungszeitraum.`;
-  const body = `Guten Tag ${first(ma ? r.emp : r.mgr)}
-
-${intro}
-
-Bitte füllen Sie das Formular bis ${due} über diesen persönlichen Link aus:
-${r.links[role]}
-
-Der Link gilt nur für Sie, bitte leiten Sie ihn nicht weiter. Ein Konto oder Passwort brauchen Sie nicht. Nach dem Abgeben können Sie Ihre Antworten als PDF speichern.
-
-Ihre Antworten sind vertraulich. Bis zum Gespräch sieht sie nur HR, ${ma ? r.mgr : r.emp} nicht. Im Gespräch vergleichen wir beide Einschätzungen und legen die finale Bewertung gemeinsam fest.
-
-Freundliche Grüsse
-${r.hr}`;
-  return { subj, body };
-}
 function sideHTML(r, role) {
-  const m = mailText(r, role); const ma = role === 'ma';
+  const ma = role === 'ma';
   return `<article class="card ${ma ? 'emp' : 'mgr'}"><div class="small">${ma ? 'Mitarbeiter/in · Teil A und Teile B–D' : 'Vorgesetzte/r · Teil A'}</div><h3 style="margin-top:4px">${esc(ma ? r.emp : r.mgr)}</h3>
    <p style="margin:6px 0">${subChip(r, role)}</p>
    <div class="linkbox">${esc(r.links[role])}</div>
    <div class="btns">
-    <a class="btn sm" href="mailto:?subject=${encodeURIComponent(m.subj)}&body=${encodeURIComponent(m.body)}">Im Mailprogramm öffnen</a>
-    <button class="btn ghost sm" data-act="copymail" data-role="${role}">Mailtext kopieren</button>
-    <button class="btn ghost sm" data-act="copylink" data-role="${role}">Nur Link kopieren</button>
+    <button class="btn sm" data-act="copylink" data-role="${role}">Link kopieren</button>
     ${r.sub[role] && r.status !== 'Abgeschlossen' ? `<button class="btn ghost sm" data-act="reopen" data-role="${role}">Wieder öffnen</button>` : ''}
-   </div>
-   <details class="mail"><summary class="small" style="cursor:pointer">Mailtext ansehen</summary><pre>Betreff: ${esc(m.subj)}\n\n${esc(m.body)}</pre></details></article>`;
+   </div></article>`;
 }
 function detailHTML(r) {
   return `<div style="padding:16px 0 0"><div class="grid2">${sideHTML(r, 'ma')}${sideHTML(r, 'vg')}</div>
    <div class="btns" style="margin-top:14px">${r.url && r.url !== '#' ? `<a class="btn ghost sm" href="${esc(r.url)}" target="_blank" rel="noopener">In Notion öffnen</a>` : ''}
     <button class="btn ghost sm" data-act="rebuild">Gegenüberstellung in Notion neu aufbauen</button></div>
-   <p class="small">Abgabe bis ${esc(fd(r.due))} · ${esc(F.AREAS[r.area] || '–')} · ${esc(F.LEVELS[r.level] || '–')} · HR: ${esc(r.hr)}. Den Status «Abgeschlossen» setzen Sie in Notion, nachdem das unterschriebene PDF abgelegt ist.</p></div>`;
+   <p class="small">Abgabe bis ${esc(fd(r.due))} · ${esc(F.AREAS[r.area] || '–')} · ${esc(F.LEVELS[r.level] || '–')} · HR: ${esc(r.hr)}. Den Status «Abgeschlossen» setzt du in Notion, nachdem das unterschriebene PDF abgelegt ist.</p></div>`;
 }
 async function act(a, role) {
   const r = reviews.find(x => x.id === openId); if (!r) return;
-  if (a === 'copymail') { const m = mailText(r, role); return copy(`Betreff: ${m.subj}\n\n${m.body}`, 'Mailtext kopiert'); }
   if (a === 'copylink') return copy(r.links[role], 'Link kopiert');
   if (a === 'reopen') {
     if (!confirm(`Formular von ${role === 'ma' ? r.emp : r.mgr} wieder öffnen? Die Person kann ihre Antworten dann über denselben Link ändern und erneut abgeben.`)) return;

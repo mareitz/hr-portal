@@ -167,15 +167,15 @@ async function readAnswers(env, page, role) {
 }
 function answersProp(obj) {
   const parts = chunk(JSON.stringify(obj), 1900);
-  if (parts.length > 100) throw new HttpError(413, 'Die Antworten sind zu lang. Bitte kürzen Sie die Bemerkungen.');
+  if (parts.length > 100) throw new HttpError(413, 'Die Antworten sind zu lang. Bitte kürze die Bemerkungen.');
   return { rich_text: parts.map(c => ({ type: 'text', text: { content: c } })) };
 }
 
 /* ---------- Formular ---------- */
 async function openByLink(env, q) {
   const id = normId(q.g), role = q.r;
-  if (!id || !ROLES[role] || !q.t) throw new HttpError(400, 'Dieser Link ist unvollständig. Bitte verwenden Sie den Link aus Ihrer Einladung.');
-  if (q.t !== await linkToken(env, id, role)) throw new HttpError(403, 'Dieser Link ist ungültig. Bitte verwenden Sie den Link aus Ihrer Einladung.');
+  if (!id || !ROLES[role] || !q.t) throw new HttpError(400, 'Dieser Link ist unvollständig. Bitte verwende den Link aus deiner Einladung.');
+  if (q.t !== await linkToken(env, id, role)) throw new HttpError(403, 'Dieser Link ist ungültig. Bitte verwende den Link aus deiner Einladung.');
   return { id, role, page: await getPage(env, id) };
 }
 function publicInfo(r, role) {
@@ -194,12 +194,12 @@ function cleanAnswers(F, role, area, a) {
   const out = {}, miss = [];
   for (const c of critFor(F, area)) {
     const x = a[c.id] || {}; const r = Number.isInteger(x.r) && x.r >= 0 && x.r <= 5 ? x.r : null; const cm = s(x.c);
-    if (r == null || ([1, 2, 5].includes(r) && !cm)) miss.push(c.id);
-    out[c.id] = { r, c: cm };
+    if (r == null || (r !== 0 && !cm)) miss.push(c.id);
+    out[c.id] = { r, c: r === 0 ? '' : cm };
   }
   if (role === 'ma') for (const p of F.PARTS) {
-    for (const it of p.items) { const x = a[it.id] || {}; const r = Number.isInteger(x.r) && x.r >= 1 && x.r <= 5 ? x.r : null; if (r == null) miss.push(it.id); out[it.id] = { r, c: s(x.c) }; }
-    for (const tx of p.texts) out[tx.id] = { t: s((a[tx.id] || {}).t) };
+    for (const it of p.items) { const x = a[it.id] || {}; const r = Number.isInteger(x.r) && x.r >= 1 && x.r <= 5 ? x.r : null; const cm = s(x.c); if (r == null || !cm) miss.push(it.id); out[it.id] = { r, c: cm }; }
+    for (const tx of p.texts) { const t = s((a[tx.id] || {}).t); if (!t) miss.push(tx.id); out[tx.id] = { t }; }
   }
   if (miss.length) throw new HttpError(400, miss.length === 1 ? 'Eine Angabe fehlt noch.' : `Es fehlen noch ${miss.length} Angaben.`);
   return out;
@@ -209,7 +209,7 @@ async function formPost(env, b) {
   const { id, role, page } = await openByLink(env, b || {});
   const r = review(page, F);
   if (r.status === STATUS_DONE) throw new HttpError(409, 'Das Gespräch ist bereits abgeschlossen.');
-  if (r.sub[role]) throw new HttpError(409, 'Dieses Formular wurde bereits abgegeben. Für Änderungen wenden Sie sich bitte an HR.');
+  if (r.sub[role]) throw new HttpError(409, 'Dieses Formular wurde bereits abgegeben. Für Änderungen melde dich bitte bei HR.');
   const answers = cleanAnswers(F, role, r.area, b.answers);
   const now = new Date().toISOString();
   const other = role === 'ma' ? 'vg' : 'ma';
@@ -346,7 +346,7 @@ async function hrReopen(env, b) {
   const id = normId(b?.g), role = b?.r;
   if (!id || !ROLES[role]) throw new HttpError(400, 'Ungültige Anfrage');
   const r = review(await getPage(env, id), F);
-  if (r.status === STATUS_DONE) throw new HttpError(409, 'Das Gespräch ist abgeschlossen. Setzen Sie zuerst in Notion den Status zurück.');
+  if (r.status === STATUS_DONE) throw new HttpError(409, 'Das Gespräch ist abgeschlossen. Setz zuerst in Notion den Status zurück.');
   await notion(env, 'PATCH', 'pages/' + id, { properties: { [ROLES[role] + ' abgegeben']: { date: null }, 'Status': { select: { name: STATUS_OPEN } } } });
   return { ok: true };
 }

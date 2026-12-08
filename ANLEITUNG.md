@@ -2,9 +2,9 @@
 
 ## So funktioniert es
 
-1. **HR** öffnet `https://mareitz.github.io/hr-portal/hr.html`, meldet sich mit dem HR-Passwort an und legt ein Gespräch an. Dabei entsteht in Notion unter *Administration → Personal → Mitarbeiter-Gespräche → Feedbackgespräche* eine Seite für dieses Gespräch.
-2. Die HR-Seite zeigt zwei **persönliche Links** (Mitarbeiter/in und Vorgesetzte/r) mit fertigem Mailtext. HR verschickt sie über Outlook.
-3. Beide füllen ihr Formular aus, ohne Konto. Der Entwurf bleibt auf ihrem Gerät gespeichert. Nach dem Abgeben können sie ihre Antworten **als PDF speichern**. Der Link ist danach gesperrt.
+1. **HR** öffnet `https://mareitz.github.io/hr-portal/hr.html`, meldet sich mit dem HR-Passwort an und legt ein Gespräch an (Periode standardmässig das aktuelle Jahr). Dabei entsteht in Notion unter *Administration → Personal → Mitarbeiter-Gespräche → Feedbackgespräche* eine Seite für dieses Gespräch.
+2. Die HR-Seite zeigt zwei **persönliche Links** (Mitarbeiter/in und Vorgesetzte/r). HR kopiert sie und verschickt sie selbst, z. B. über Outlook.
+3. Beide füllen ihr Formular aus, ohne Konto. Zu jeder Bewertung gehört eine Begründung, ausser bei «n.b.». Der Entwurf bleibt auf ihrem Gerät gespeichert. Nach dem Abgeben können sie ihre Antworten **als PDF speichern**. Der Link ist danach gesperrt.
 4. In der Notion-Seite erscheint automatisch die **Gegenüberstellung**: Teil A mit MA, VG und einer leeren Spalte «Final», Abweichungen von 2 oder mehr Stufen sind mit ⚠️ markiert. Darunter die Teile B–D.
 5. **Gespräch**: HR zeigt die Notion-Seite, trägt die Final-Werte, Vereinbarungen und Bemerkungen ein.
 6. **Unterschrift**: In Notion oben rechts **••• → Exportieren → PDF**. Das PDF in Acrobat Reader öffnen, **Ausfüllen & unterschreiben**, alle drei unterschreiben (am einfachsten direkt im Gespräch auf einem Gerät).

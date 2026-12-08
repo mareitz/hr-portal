@@ -32,39 +32,72 @@ function pills(name, opts, cur, cls) {
 function scaleInfo(level) {
   return `<details class="info"><summary>Bewertungsskala Teil A und Erfahrungsstufe</summary>
   <table class="scale">${F.PERF.map(([v, l, d]) => `<tr><td>${v || 'n.b.'}</td><td><b>${esc(l)}</b><br><span class="small">${esc(d)}</span></td></tr>`).join('')}</table>
-  <p><b>Erfahrungsstufe ${esc(F.LEVELS[level] || '')}:</b> ${esc(F.LEVEL_INFO[level] || '')}</p>
-  <p class="small">Bewertet wird immer im Vergleich zur eigenen Stufe. Die Erwartungen bauen aufeinander auf. Punkte einer höheren Stufe (mit ↑ markiert) sind ein Grund für eine 4 oder 5. Bewertet wird das Verhalten im ganzen Zeitraum, nicht nur die letzten Wochen.</p></details>`;
+  <p><b>Erfahrungsstufe ${esc(F.LEVELS[level] || '')}:</b> ${esc(F.LEVEL_INFO[level] || '')}</p></details>`;
 }
 const linesHTML = (c, level) => `<ul class="lines">${c.l.map(([lv, tx]) => `<li class="${applies(lv, level) ? '' : 'up'}"><b>${F.LV_LAB[lv]}</b>${esc(tx)}</li>`).join('')}</ul>`;
 
+/* Abschnitte für Formular und Inhaltsverzeichnis */
+function sections() {
+  const s = modsFor(info.area).map(m => ({ id: 'mod-' + m.id, title: m.title, part: 'A', qs: m.crit.map(c => c.id) }));
+  if (isMA()) F.PARTS.forEach(p => s.push({ id: 'teil-' + p.id, title: p.title, part: p.id, qs: [...p.items.map(i => i.id), ...p.texts.map(t => t.id)] }));
+  return s;
+}
 function formHTML(ans) {
   const cls = isMA() ? 'emp' : 'mgr';
-  let h = `<section class="sec"><h2>Teil A – Persönliche Leistung</h2>
-  <p class="small">${isMA() ? 'Ihre Selbsteinschätzung.' : 'Ihre Einschätzung als Vorgesetzte/r.'} Funktion: <b>${esc(F.AREAS[info.area] || '–')}</b> · Erfahrungsstufe: <b>${esc(F.LEVELS[info.level] || '–')}</b>. Bewertungen mit 1, 2 oder 5 brauchen mindestens ein konkretes Beispiel.</p>
+  const ta = (id, a, ph, hide) => `<textarea class="c" id="q_${id}_c" maxlength="4000" placeholder="${ph}" aria-label="${ph}" ${hide ? 'hidden' : ''}>${esc(a.c || '')}</textarea>`;
+  let h = `<section class="sec" id="teil-A"><h2>Teil A – Persönliche Leistung</h2>
+  <p class="small">${isMA() ? 'Deine Selbsteinschätzung.' : 'Deine Einschätzung als Vorgesetzte/r.'} Funktion: <b>${esc(F.AREAS[info.area] || '–')}</b> · Erfahrungsstufe: <b>${esc(F.LEVELS[info.level] || '–')}</b>. Begründe jede Bewertung mit einem konkreten Beispiel aus dem Beurteilungszeitraum. Ausgegraute Punkte gehören zu einer höheren Erfahrungsstufe.</p>
   ${scaleInfo(info.level)}
-  ${modsFor(info.area).map(m => `<h3 class="mod">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil die Person ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} arbeitet.</p>` : ''}
+  ${modsFor(info.area).map(m => `<h3 class="mod" id="mod-${m.id}">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil ${isMA() ? 'du' : esc(first(info.emp))} ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} ${isMA() ? 'arbeitest' : 'arbeitet'}.</p>` : ''}
    ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></legend>
    ${linesHTML(c, info.level)}${pills('q_' + c.id, PERF_OPTS(), a.r, cls)}
-   <textarea class="c" id="q_${c.id}_c" maxlength="4000" placeholder="Beispiele / Bemerkungen (bei 1, 2 oder 5 Pflicht)" aria-label="Beispiele zu ${esc(c.t)}">${esc(a.c || '')}</textarea></fieldset>`; }).join('')}`).join('')}
+   ${ta(c.id, a, 'Beispiel / Begründung', a.r === 0)}</fieldset>`; }).join('')}`).join('')}
   </section>`;
-  if (isMA()) h += F.PARTS.map(p => `<section class="sec"><h2>${esc(p.title)}</h2><p class="small">Skala: 5 = trifft voll zu · 4 = trifft eher zu · 3 = teils-teils · 2 = trifft eher nicht zu · 1 = trifft nicht zu</p>
+  if (isMA()) h += F.PARTS.map(p => `<section class="sec" id="teil-${p.id}"><h2>${esc(p.title)}</h2><p class="small">Skala: 5 = trifft voll zu · 4 = trifft eher zu · 3 = teils-teils · 2 = trifft eher nicht zu · 1 = trifft nicht zu</p>
    ${p.items.map(it => { const a = ans[it.id] || {}; return `<fieldset class="q" data-q="${it.id}"><legend>${it.key ? '<b>' : ''}${esc(it.t)}${it.key ? '</b>' : ''} <span class="req" aria-hidden="true">*</span></legend>${pills('q_' + it.id, AGREE_OPTS(), a.r, 'emp')}
-   <textarea class="c" id="q_${it.id}_c" maxlength="4000" placeholder="Bemerkungen (freiwillig)" aria-label="Bemerkungen zu ${esc(it.t)}">${esc(a.c || '')}</textarea></fieldset>`; }).join('')}
-   ${p.texts.map(tx => `<div class="q"><label class="lab" for="q_${tx.id}">${esc(tx.t)}</label><textarea id="q_${tx.id}" maxlength="4000">${esc((ans[tx.id] || {}).t || '')}</textarea></div>`).join('')}
+   ${ta(it.id, a, 'Bemerkung / Begründung')}</fieldset>`; }).join('')}
+   ${p.texts.map(tx => `<div class="q" data-q="${tx.id}"><label class="lab" for="q_${tx.id}">${esc(tx.t)} <span class="req" aria-hidden="true">*</span></label><textarea id="q_${tx.id}" maxlength="4000">${esc((ans[tx.id] || {}).t || '')}</textarea></div>`).join('')}
    ${p.hint ? `<div class="note">${esc(p.hint)}</div>` : ''}</section>`).join('');
   return h;
 }
+const rd = id => { const c = document.querySelector(`input[name="q_${id}"]:checked`); return c ? Number(c.value) : null; };
 function collect() {
-  const out = {}; const rd = id => { const c = document.querySelector(`input[name="q_${id}"]:checked`); return c ? Number(c.value) : null; };
-  critFor(info.area).forEach(c => out[c.id] = { r: rd(c.id), c: $('#q_' + c.id + '_c').value });
+  const out = {};
+  critFor(info.area).forEach(c => { const r = rd(c.id); out[c.id] = { r, c: r === 0 ? '' : $('#q_' + c.id + '_c').value }; });
   if (isMA()) F.PARTS.forEach(p => { p.items.forEach(it => out[it.id] = { r: rd(it.id), c: $('#q_' + it.id + '_c').value }); p.texts.forEach(tx => out[tx.id] = { t: $('#q_' + tx.id).value }); });
   return out;
 }
-function missing(ans) {
-  const miss = [];
-  critFor(info.area).forEach(c => { const a = ans[c.id] || {}; if (a.r == null || ([1, 2, 5].includes(a.r) && !String(a.c || '').trim())) miss.push(c.id); });
-  if (isMA()) F.PARTS.forEach(p => p.items.forEach(it => { if ((ans[it.id] || {}).r == null) miss.push(it.id); }));
-  return miss;
+const blank = v => !String(v || '').trim();
+const isMissing = (id, a) => {
+  if (!a) return true;
+  if ('t' in a) return blank(a.t);
+  return a.r == null || (a.r !== 0 && blank(a.c));
+};
+function missing(ans) { return sections().flatMap(s => s.qs).filter(id => isMissing(id, ans[id])); }
+
+/* Inhaltsverzeichnis */
+function tocHTML() {
+  return `<nav class="toc" aria-label="Inhalt"><b>Inhalt</b><ol>${sections().map(s => `<li><a href="#${s.id}" data-sec="${s.id}"><span>${esc(s.title.replace(/^Teil ([A-D]) – /, '$1 '))}</span><small data-count="${s.id}"></small></a></li>`).join('')}
+   <li><a href="#abgabe" data-sec="abgabe"><span>Abgeben</span></a></li></ol></nav>`;
+}
+function updateToc() {
+  const ans = collect();
+  for (const s of sections()) {
+    const done = s.qs.filter(id => !isMissing(id, ans[id])).length;
+    const el = document.querySelector(`[data-count="${s.id}"]`);
+    if (el) { el.textContent = done + '/' + s.qs.length; el.parentElement.classList.toggle('done', done === s.qs.length); }
+  }
+}
+function watchToc() {
+  const links = [...document.querySelectorAll('.toc a')];
+  const targets = links.map(a => document.getElementById(a.dataset.sec)).filter(Boolean);
+  const mark = () => {
+    let cur = targets[0];
+    for (const t of targets) if (t.getBoundingClientRect().top < 140) cur = t;
+    if (innerHeight + scrollY >= document.body.scrollHeight - 4) cur = targets[targets.length - 1];
+    links.forEach(a => a.classList.toggle('on', a.dataset.sec === cur?.id));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
 }
 
 /* ---------- Zusammenfassung (wird als PDF gespeichert) ---------- */
@@ -86,7 +119,7 @@ function summaryHTML(ans) {
   return h + '</div>';
 }
 function showDone(ans, msg) {
-  const title = isMA() ? 'Ihre Selbsteinschätzung' : 'Ihre Einschätzung von ' + esc(info.emp);
+  const title = isMA() ? 'Deine Selbsteinschätzung' : 'Deine Einschätzung von ' + esc(info.emp);
   app.innerHTML = `<div class="form"><h1>${title}</h1><p class="sub">Feedbackgespräch ${esc(info.period)}</p>
    <div class="note ok noprint">${msg}</div>
    ${ans ? `<div class="btns noprint" style="margin:16px 0 4px"><button class="btn" id="print">Als PDF speichern</button></div>
@@ -96,8 +129,8 @@ function showDone(ans, msg) {
 
 /* ---------- Ablauf ---------- */
 function intro() {
-  if (DEMO) return `<p>Demo-Modus: Öffnen Sie die <a href="hr.html">HR-Seite</a> (beliebiges Passwort) und von dort einen Formular-Link.</p>`;
-  return `<p>Bitte öffnen Sie das Formular über den persönlichen Link aus Ihrer Einladung.</p><p class="small">Fragen? Wenden Sie sich an HR.</p>`;
+  if (DEMO) return `<p>Demo-Modus: Öffne die <a href="hr.html">HR-Seite</a> (beliebiges Passwort) und von dort einen Formular-Link.</p>`;
+  return `<p>Bitte öffne das Formular über den persönlichen Link aus deiner Einladung.</p><p class="small">Fragen? Melde dich bei HR.</p>`;
 }
 function errorView(msg) { app.innerHTML = `<div class="narrow"><h1>Feedbackgespräch</h1><div class="note bad">${esc(msg)}</div></div>`; }
 
@@ -108,22 +141,29 @@ async function start() {
   catch (e) { return errorView(e.message); }
   document.title = (isMA() ? 'Selbsteinschätzung' : 'Einschätzung ' + info.emp) + ' – Feedbackgespräch';
   if (info.state === 'closed') return showDone(info.answers, 'Dieses Gespräch ist abgeschlossen. Das Formular kann nicht mehr geändert werden.');
-  if (info.state === 'submitted') { localStorage.removeItem(draftKey); return showDone(info.answers, `Sie haben das Formular am ${esc(fts(info.submitted))} abgegeben. Für Änderungen wenden Sie sich bitte an HR.`); }
+  if (info.state === 'submitted') { localStorage.removeItem(draftKey); return showDone(info.answers, `Du hast das Formular am ${esc(fts(info.submitted))} abgegeben. Für Änderungen melde dich bitte bei HR.`); }
   let draft = null; try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch {}
   const ans = (draft && draft.answers) || info.answers || {};
   const other = isMA() ? info.mgr : info.emp;
-  app.innerHTML = `<h1>${isMA() ? 'Selbsteinschätzung' : 'Einschätzung von ' + esc(info.emp)}</h1>
+  app.innerHTML = `<div class="layout"><div class="main">
+  <h1>${isMA() ? 'Selbsteinschätzung' : 'Einschätzung von ' + esc(info.emp)}</h1>
   <p class="sub">Feedbackgespräch ${esc(info.period)} · Abgabe bis ${esc(fd(info.due))}${info.meeting ? ' · Gespräch ' + esc(fdt(info.meeting)) : ''} mit ${esc(other)} und ${esc(info.hr)} (HR)</p>
-  <div class="note form">Guten Tag ${esc(first(isMA() ? info.emp : info.mgr))}. ${isMA() ? 'Bitte füllen Sie Teil A (Ihre Selbsteinschätzung) und die Teile B, C und D aus.' : 'Bitte füllen Sie Teil A aus Ihrer Sicht aus.'}
-   Ihre Antworten sind vertraulich: Bis zum Gespräch sieht sie nur HR, ${esc(other)} nicht. Ihr Entwurf wird automatisch auf diesem Gerät gespeichert. Pflichtfragen sind mit * markiert.
-   ${info.answers && !draft ? '<br><b>HR hat das Formular wieder geöffnet.</b> Ihre bisherigen Antworten sind eingetragen.' : ''}</div>
-  <form class="form" id="ff" novalidate>${formHTML(ans)}
-   <div class="savebar"><button class="btn" type="submit">Formular abgeben</button><span class="saved" id="saved" role="status">${draft ? 'Entwurf vom ' + esc(fts(draft.at)) : ''}</span></div>
-  </form><div id="subq" class="form"></div>`;
+  <div class="note">Hallo ${esc(first(isMA() ? info.emp : info.mgr))}. ${isMA() ? 'Bitte füll Teil A (deine Selbsteinschätzung) und die Teile B, C und D aus.' : 'Bitte füll Teil A aus deiner Sicht aus.'}
+   Deine Antworten sind vertraulich: Bis zum Gespräch sieht sie nur HR, ${esc(other)} nicht. Dein Entwurf wird automatisch auf diesem Gerät gespeichert.
+   Alle Felder sind Pflicht. Wählst du «n.b.», entfällt die Begründung.
+   ${info.answers && !draft ? '<br><b>HR hat das Formular wieder geöffnet.</b> Deine bisherigen Antworten sind eingetragen.' : ''}</div>
+  <form id="ff" novalidate>${formHTML(ans)}
+   <div class="savebar" id="abgabe"><button class="btn" type="submit">Formular abgeben</button><span class="saved" id="saved" role="status">${draft ? 'Entwurf vom ' + esc(fts(draft.at)) : ''}</span></div>
+  </form><div id="subq"></div></div>${tocHTML()}</div>`;
   const ff = $('#ff');
   const saveDraft = () => { localStorage.setItem(draftKey, JSON.stringify({ at: new Date().toISOString(), answers: collect() })); $('#saved').textContent = 'Entwurf gespeichert (nur auf diesem Gerät)'; };
-  ff.addEventListener('input', e => { e.target.closest('.q')?.classList.remove('miss'); clearTimeout(saveT); saveT = setTimeout(saveDraft, 600); });
+  ff.addEventListener('input', e => { e.target.closest('.q')?.classList.remove('miss'); clearTimeout(saveT); saveT = setTimeout(saveDraft, 600); updateToc(); });
+  ff.addEventListener('change', e => {
+    const m = e.target.name?.match(/^q_(.+)$/); if (!m) return;
+    const t = $('#q_' + m[1] + '_c'); if (t && critFor(info.area).some(c => c.id === m[1])) t.hidden = e.target.value === '0';
+  });
   ff.addEventListener('submit', e => { e.preventDefault(); askSubmit(); });
+  updateToc(); watchToc();
 }
 function askSubmit() {
   const ans = collect(); const miss = missing(ans);
@@ -131,10 +171,10 @@ function askSubmit() {
   if (miss.length) {
     miss.forEach(id => document.querySelector(`[data-q="${id}"]`).classList.add('miss'));
     document.querySelector(`[data-q="${miss[0]}"]`).scrollIntoView({ block: 'center' });
-    toast(miss.length === 1 ? 'Eine Angabe fehlt noch (Bewertung oder Beispiel).' : miss.length + ' Angaben fehlen noch (Bewertung oder Beispiel).');
+    toast(miss.length === 1 ? 'Eine Angabe fehlt noch (Bewertung oder Text).' : miss.length + ' Angaben fehlen noch (Bewertung oder Text).');
     return;
   }
-  $('#subq').innerHTML = `<div class="confirm"><p><b>Formular jetzt abgeben?</b> Danach können Sie die Antworten nicht mehr ändern. HR kann das Formular bei Bedarf wieder öffnen.</p><div class="btns"><button class="btn" type="button" id="subyes">Ja, abgeben</button><button class="btn ghost" type="button" id="subno">Weiter bearbeiten</button></div></div>`;
+  $('#subq').innerHTML = `<div class="confirm"><p><b>Formular jetzt abgeben?</b> Danach kannst du die Antworten nicht mehr ändern. HR kann das Formular bei Bedarf wieder öffnen.</p><div class="btns"><button class="btn" type="button" id="subyes">Ja, abgeben</button><button class="btn ghost" type="button" id="subno">Weiter bearbeiten</button></div></div>`;
   $('#subq').scrollIntoView({ block: 'center' });
   $('#subno').onclick = () => { $('#subq').innerHTML = ''; };
   $('#subyes').onclick = async e => {
@@ -143,7 +183,7 @@ function askSubmit() {
       const res = await api('POST', '/api/form', { g: q.g, r: q.r, t: q.t, answers: ans });
       localStorage.removeItem(draftKey); clearTimeout(saveT);
       info.submitted = res.submitted; scrollTo(0, 0);
-      showDone(res.answers || ans, '<b>Vielen Dank!</b> Ihr Formular ist bei HR eingegangen. Speichern Sie sich unten eine Kopie als PDF, bevor Sie die Seite schliessen.');
+      showDone(res.answers || ans, '<b>Vielen Dank!</b> Dein Formular ist bei HR eingegangen. Speichere dir unten eine Kopie als PDF, bevor du die Seite schliesst.');
     } catch (err) { e.target.disabled = false; e.target.textContent = 'Ja, abgeben'; toast(err.message); }
   };
 }
