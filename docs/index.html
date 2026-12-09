@@ -31,18 +31,18 @@ function pills(name, opts, cur, cls) {
 }
 function introText() {
   const emp = esc(info.emp), mgr = esc(info.mgr);
-  const bonus = who => `<p><b>Bonus:</b> Einen Bonus gibt es nur, wenn das Geschäftsjahr erfolgreich war. Dann setzt er sich so zusammen:</p>
-   <ul><li>60 % aus ${who}</li><li>40 % aus den Betriebszielen</li></ul>`;
+  const bonus = () => `<p><b>Bonus:</b> Einen Bonus gibt es nur, wenn das Geschäftsjahr erfolgreich war. Dann setzt er sich so zusammen:</p>
+   <ul><li>60 % aus Teil A – Persönliche Leistung</li><li>40 % aus den Betriebszielen</li></ul>`;
   if (isMA()) return `<p>Hallo ${esc(first(info.emp))}</p>
    <p><b>Was du ausfüllst:</b> Teil A (deine Selbsteinschätzung) sowie die Teile B, C und D. Alle Felder sind Pflicht.</p>
    <p><b>Vertraulichkeit:</b> Bis zum Gespräch sieht nur HR deine Antworten, ${mgr} nicht.</p>
-   <p><b>Bewertung:</b> Teil A beurteilt auch dein Vorgesetzter. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
-   ${bonus('deiner Leistung')}`;
+   <p><b>Bewertung:</b> Teil A beurteilt auch ${mgr}. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
+   ${bonus()}`;
   return `<p>Hallo ${esc(first(info.mgr))}</p>
    <p><b>Was du ausfüllst:</b> Teil A, deine Einschätzung der Leistung von ${emp}. Begründe jede Bewertung mit einem konkreten Beispiel aus dem Beurteilungszeitraum. Alle Felder sind Pflicht.</p>
    <p><b>Vertraulichkeit:</b> Bis zum Gespräch sieht nur HR deine Antworten, ${emp} nicht.</p>
    <p><b>Bewertung:</b> ${esc(first(info.emp))} füllt Teil A ebenfalls als Selbsteinschätzung aus. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
-   ${bonus('der Leistung von ' + esc(first(info.emp)))}`;
+   ${bonus()}`;
 }
 const linesHTML = (c, level) => `<ul class="lines">${c.l.map(([lv, tx]) => `<li class="${applies(lv, level) ? '' : 'up'}"><b>${F.LV_LAB[lv]}</b>${esc(tx)}</li>`).join('')}</ul>`;
 
@@ -155,7 +155,7 @@ async function start() {
   const other = isMA() ? info.mgr : info.emp;
   app.innerHTML = `<div class="layout"><div class="main">
   <h1>${isMA() ? 'Selbsteinschätzung' : 'Einschätzung von ' + esc(info.emp)}</h1>
-  <p class="sub">Feedbackgespräch ${esc(info.period)} · Abgabe bis ${esc(fd(info.due))}${info.meeting ? ' · Gespräch ' + esc(fdt(info.meeting)) : ''} mit ${esc(other)} und ${esc(info.hr)} (HR)</p>
+  <p class="sub">Feedbackgespräch ${esc(info.period)} · Abgabe bis ${esc(fd(info.due))}${info.meeting ? ' · Gespräch ' + esc(fdt(info.meeting)) : ''} mit ${esc(other)}${isMA() ? ' (Vorgesetzte:r)' : ''} und ${esc(info.hr)} (HR)</p>
   <div class="note intro">${introText()}
    ${info.answers && !draft ? '<p><b>HR hat das Formular wieder geöffnet.</b> Deine bisherigen Antworten sind eingetragen.</p>' : ''}</div>
   <form id="ff" novalidate>${formHTML(ans)}
