@@ -44,11 +44,6 @@ function introText() {
    <p><b>Bewertung:</b> ${esc(first(info.emp))} füllt Teil A ebenfalls als Selbsteinschätzung aus. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
    ${bonus('der Leistung von ' + esc(first(info.emp)))}`;
 }
-function scaleInfo(level) {
-  return `<details class="info"><summary>Bewertungsskala Teil A und Erfahrungsstufe</summary>
-  <table class="scale">${F.PERF.map(([v, l, d]) => `<tr><td>${v || 'n.b.'}</td><td><b>${esc(l)}</b><br><span class="small">${esc(d)}</span></td></tr>`).join('')}</table>
-  <p><b>Erfahrungsstufe ${esc(F.LEVELS[level] || '')}:</b> ${esc(F.LEVEL_INFO[level] || '')}</p></details>`;
-}
 const linesHTML = (c, level) => `<ul class="lines">${c.l.map(([lv, tx]) => `<li class="${applies(lv, level) ? '' : 'up'}"><b>${F.LV_LAB[lv]}</b>${esc(tx)}</li>`).join('')}</ul>`;
 
 /* Abschnitte für Formular und Inhaltsverzeichnis */
@@ -61,13 +56,12 @@ function formHTML(ans) {
   const cls = isMA() ? 'emp' : 'mgr';
   const ta = (id, a, ph, hide) => `<textarea class="c" id="q_${id}_c" maxlength="4000" placeholder="${ph}" aria-label="${ph}" ${hide ? 'hidden' : ''}>${esc(a.c || '')}</textarea>`;
   let h = `<section class="sec" id="teil-A"><h2>Teil A – Persönliche Leistung</h2>
-  ${scaleInfo(info.level)}
   ${modsFor(info.area).map(m => `<h3 class="mod" id="mod-${m.id}">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil ${isMA() ? 'du' : esc(first(info.emp))} ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} ${isMA() ? 'arbeitest' : 'arbeitet'}.</p>` : ''}
    ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend class="wl"><span>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></span><span class="wt" title="Gewicht in der Gesamtbewertung">zählt ${c.w || 1}-fach</span></legend>
    ${linesHTML(c, info.level)}${pills('q_' + c.id, PERF_OPTS(), a.r, cls)}
    ${ta(c.id, a, 'Beispiel / Begründung', a.r === 0)}</fieldset>`; }).join('')}`).join('')}
   </section>`;
-  if (isMA()) h += F.PARTS.map(p => `<section class="sec" id="teil-${p.id}"><h2>${esc(p.title)}</h2><p class="small">Skala: 5 = trifft voll zu · 4 = trifft eher zu · 3 = teils-teils · 2 = trifft eher nicht zu · 1 = trifft nicht zu</p>
+  if (isMA()) h += F.PARTS.map(p => `<section class="sec" id="teil-${p.id}"><h2>${esc(p.title)}</h2>
    ${p.items.map(it => { const a = ans[it.id] || {}; return `<fieldset class="q" data-q="${it.id}"><legend>${it.key ? '<b>' : ''}${esc(it.t)}${it.key ? '</b>' : ''} <span class="req" aria-hidden="true">*</span></legend>${pills('q_' + it.id, AGREE_OPTS(), a.r, 'emp')}
    ${ta(it.id, a, 'Bemerkung / Begründung')}</fieldset>`; }).join('')}
    ${p.texts.map(tx => `<div class="q" data-q="${tx.id}"><label class="lab" for="q_${tx.id}">${esc(tx.t)} <span class="req" aria-hidden="true">*</span></label><textarea id="q_${tx.id}" maxlength="4000">${esc((ans[tx.id] || {}).t || '')}</textarea></div>`).join('')}
