@@ -29,6 +29,21 @@ const isMA = () => info.role === 'ma';
 function pills(name, opts, cur, cls) {
   return `<div class="pills ${cls}">${opts.map(([v, show, l], i) => `<label class="pill"><input type="radio" name="${name}" id="${name}_${i}" value="${v}" ${cur != null && String(cur) === String(v) ? 'checked' : ''}><span>${esc(show)}${l ? `<small>${esc(l)}</small>` : ''}</span></label>`).join('')}</div>`;
 }
+function introText() {
+  const emp = esc(info.emp), mgr = esc(info.mgr);
+  const bonus = who => `<p><b>Bonus:</b> Einen Bonus gibt es nur, wenn das Geschäftsjahr erfolgreich war. Dann setzt er sich so zusammen:</p>
+   <ul><li>60 % aus ${who}</li><li>40 % aus den Betriebszielen</li></ul>`;
+  if (isMA()) return `<p>Hallo ${esc(first(info.emp))}</p>
+   <p><b>Was du ausfüllst:</b> Teil A (deine Selbsteinschätzung) sowie die Teile B, C und D. Alle Felder sind Pflicht.</p>
+   <p><b>Vertraulichkeit:</b> Bis zum Gespräch sieht nur HR deine Antworten, ${mgr} nicht.</p>
+   <p><b>Bewertung:</b> Teil A beurteilt auch dein Vorgesetzter. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
+   ${bonus('deiner Leistung')}`;
+  return `<p>Hallo ${esc(first(info.mgr))}</p>
+   <p><b>Was du ausfüllst:</b> Teil A, deine Einschätzung der Leistung von ${emp}. Begründe jede Bewertung mit einem konkreten Beispiel aus dem Beurteilungszeitraum. Alle Felder sind Pflicht.</p>
+   <p><b>Vertraulichkeit:</b> Bis zum Gespräch sieht nur HR deine Antworten, ${emp} nicht.</p>
+   <p><b>Bewertung:</b> ${esc(first(info.emp))} füllt Teil A ebenfalls als Selbsteinschätzung aus. Beide Einschätzungen sind die Grundlage für das Gespräch, in dem wir die finale Bewertung gemeinsam festlegen. Die Kriterien sind unterschiedlich gewichtet. Der Faktor steht jeweils beim Kriterium.</p>
+   ${bonus('der Leistung von ' + esc(first(info.emp)))}`;
+}
 function scaleInfo(level) {
   return `<details class="info"><summary>Bewertungsskala Teil A und Erfahrungsstufe</summary>
   <table class="scale">${F.PERF.map(([v, l, d]) => `<tr><td>${v || 'n.b.'}</td><td><b>${esc(l)}</b><br><span class="small">${esc(d)}</span></td></tr>`).join('')}</table>
@@ -46,8 +61,6 @@ function formHTML(ans) {
   const cls = isMA() ? 'emp' : 'mgr';
   const ta = (id, a, ph, hide) => `<textarea class="c" id="q_${id}_c" maxlength="4000" placeholder="${ph}" aria-label="${ph}" ${hide ? 'hidden' : ''}>${esc(a.c || '')}</textarea>`;
   let h = `<section class="sec" id="teil-A"><h2>Teil A – Persönliche Leistung</h2>
-  <p class="small">${isMA() ? 'Deine Selbsteinschätzung.' : 'Deine Einschätzung als Vorgesetzte/r.'} Funktion: <b>${esc(F.AREAS[info.area] || '–')}</b> · Erfahrungsstufe: <b>${esc(F.LEVELS[info.level] || '–')}</b>. Begründe jede Bewertung mit einem konkreten Beispiel aus dem Beurteilungszeitraum. Ausgegraute Punkte gehören zu einer höheren Erfahrungsstufe.</p>
-  <div class="note">Die Kriterien zählen unterschiedlich stark. Der Faktor steht jeweils beim Kriterium. Ein Bonus wird nur ausbezahlt, wenn das Geschäftsjahr erfolgreich war. Ist das der Fall, ergibt sich der persönliche Anteil (60 %) aus der finalen Bewertung, die wir im Gespräch gemeinsam festlegen. Die übrigen 40 % hängen von den Betriebszielen ab. Deine Einschätzung hier ist die Grundlage fürs Gespräch.</div>
   ${scaleInfo(info.level)}
   ${modsFor(info.area).map(m => `<h3 class="mod" id="mod-${m.id}">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil ${isMA() ? 'du' : esc(first(info.emp))} ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} ${isMA() ? 'arbeitest' : 'arbeitet'}.</p>` : ''}
    ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend class="wl"><span>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></span><span class="wt" title="Gewicht in der Gesamtbewertung">zählt ${c.w || 1}-fach</span></legend>
@@ -149,10 +162,8 @@ async function start() {
   app.innerHTML = `<div class="layout"><div class="main">
   <h1>${isMA() ? 'Selbsteinschätzung' : 'Einschätzung von ' + esc(info.emp)}</h1>
   <p class="sub">Feedbackgespräch ${esc(info.period)} · Abgabe bis ${esc(fd(info.due))}${info.meeting ? ' · Gespräch ' + esc(fdt(info.meeting)) : ''} mit ${esc(other)} und ${esc(info.hr)} (HR)</p>
-  <div class="note">Hallo ${esc(first(isMA() ? info.emp : info.mgr))}. ${isMA() ? 'Bitte füll Teil A (deine Selbsteinschätzung) und die Teile B, C und D aus.' : 'Bitte füll Teil A aus deiner Sicht aus.'}
-   Deine Antworten sind vertraulich: Bis zum Gespräch sieht sie nur HR, ${esc(other)} nicht. Dein Entwurf wird automatisch auf diesem Gerät gespeichert.
-   Alle Felder sind Pflicht.
-   ${info.answers && !draft ? '<br><b>HR hat das Formular wieder geöffnet.</b> Deine bisherigen Antworten sind eingetragen.' : ''}</div>
+  <div class="note intro">${introText()}
+   ${info.answers && !draft ? '<p><b>HR hat das Formular wieder geöffnet.</b> Deine bisherigen Antworten sind eingetragen.</p>' : ''}</div>
   <form id="ff" novalidate>${formHTML(ans)}
    <div class="savebar" id="abgabe"><button class="btn" type="submit">Formular abgeben</button><span class="saved" id="saved" role="status">${draft ? 'Entwurf vom ' + esc(fts(draft.at)) : ''}</span></div>
   </form><div id="subq"></div></div>${tocHTML()}</div>`;
