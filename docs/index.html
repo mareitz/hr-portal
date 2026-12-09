@@ -52,10 +52,19 @@ function sections() {
   if (isMA()) F.PARTS.forEach(p => s.push({ id: 'teil-' + p.id, title: p.title, part: p.id, qs: [...p.items.map(i => i.id), ...p.texts.map(t => t.id)] }));
   return s;
 }
+function levelInfo() {
+  const lv = F.LEVELS[info.level]; if (!lv) return '';
+  const txt = F.LEVEL_INFO[info.level] || '', m = txt.match(/^(.*?)(?<!\b(?:ca|inkl|z|bzw))\.\s+(?=[A-ZÄÖÜ])(.*)$/s);
+  const orient = m ? m[1] : '', expect = m ? m[2] : txt;
+  return `<div class="note intro"><p><b>${isMA() ? 'Deine Erfahrungsstufe' : 'Erfahrungsstufe von ' + esc(first(info.emp))}: ${esc(lv)}</b>${orient ? ' (' + esc(orient) + ')' : ''}</p>
+   <p>${esc(expect)}</p>
+   <p>Bewertet wird im Vergleich zu dieser Stufe. Ausgegraute Punkte gehören zu einer höheren Stufe.</p></div>`;
+}
 function formHTML(ans) {
   const cls = isMA() ? 'emp' : 'mgr';
   const ta = (id, a, ph, hide) => `<textarea class="c" id="q_${id}_c" maxlength="4000" placeholder="${ph}" aria-label="${ph}" ${hide ? 'hidden' : ''}>${esc(a.c || '')}</textarea>`;
   let h = `<section class="sec" id="teil-A"><h2>Teil A – Persönliche Leistung</h2>
+  ${levelInfo()}
   ${modsFor(info.area).map(m => `<h3 class="mod" id="mod-${m.id}">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil ${isMA() ? 'du' : esc(first(info.emp))} ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} ${isMA() ? 'arbeitest' : 'arbeitet'}.</p>` : ''}
    ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend class="wl"><span>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></span><span class="wt" title="Gewicht in der Gesamtbewertung">zählt ${c.w || 1}-fach</span></legend>
    ${linesHTML(c, info.level)}${pills('q_' + c.id, PERF_OPTS(), a.r, cls)}
