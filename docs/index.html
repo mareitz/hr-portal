@@ -151,7 +151,7 @@ async function start() {
   <p class="sub">Feedbackgespräch ${esc(info.period)} · Abgabe bis ${esc(fd(info.due))}${info.meeting ? ' · Gespräch ' + esc(fdt(info.meeting)) : ''} mit ${esc(other)} und ${esc(info.hr)} (HR)</p>
   <div class="note">Hallo ${esc(first(isMA() ? info.emp : info.mgr))}. ${isMA() ? 'Bitte füll Teil A (deine Selbsteinschätzung) und die Teile B, C und D aus.' : 'Bitte füll Teil A aus deiner Sicht aus.'}
    Deine Antworten sind vertraulich: Bis zum Gespräch sieht sie nur HR, ${esc(other)} nicht. Dein Entwurf wird automatisch auf diesem Gerät gespeichert.
-   Alle Felder sind Pflicht. Wählst du «n.b.», entfällt die Begründung.
+   Alle Felder sind Pflicht.
    ${info.answers && !draft ? '<br><b>HR hat das Formular wieder geöffnet.</b> Deine bisherigen Antworten sind eingetragen.' : ''}</div>
   <form id="ff" novalidate>${formHTML(ans)}
    <div class="savebar" id="abgabe"><button class="btn" type="submit">Formular abgeben</button><span class="saved" id="saved" role="status">${draft ? 'Entwurf vom ' + esc(fts(draft.at)) : ''}</span></div>
