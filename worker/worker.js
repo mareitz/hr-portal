@@ -227,11 +227,18 @@ async function formPost(env, b) {
 /* ---------- Notion-Seite aufbauen ---------- */
 const fmtDT = iso => iso ? new Date(iso).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 const rv = (ans, id) => { const r = ans?.[id]?.r; return r == null ? '–' : r === 0 ? 'n.b.' : String(r); };
+// Gewichteter Durchschnitt: Summe(Bewertung × Faktor) / Summe(Faktoren), ohne n.b.
+const wOf = c => c.w || 1;
+function wavg(pairs) {
+  const v = pairs.filter(([r]) => r >= 1 && r <= 5);
+  const sw = v.reduce((a, [, w]) => a + w, 0);
+  return sw ? (Math.round(v.reduce((a, [r, w]) => a + r * w, 0) / sw * 10) / 10).toFixed(1) : '–';
+}
 function avg(ans, crit) {
   if (!ans) return '–';
-  const v = crit.map(c => ans[c.id]?.r).filter(r => r >= 1 && r <= 5);
-  return v.length ? (Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10).toFixed(1) : '–';
+  return wavg(crit.map(c => [ans[c.id]?.r, wOf(c)]));
 }
+const finalNum = rt => { const t = (rt || []).map(x => x.text?.content ?? x.plain_text ?? '').join('').trim(); return /^[1-5]$/.test(t) ? +t : null; };
 
 function initialBody(r) {
   return [
@@ -257,20 +264,23 @@ function comparison(r, F, ma, vg, finals) {
   const st = role => r.sub[role] ? 'abgegeben am ' + fmtDT(r.sub[role]) : 'noch offen';
   const out = [
     P([...T('Mitarbeiter/in: ', { b: true }), ...T(st('ma')), ...T('   ·   Vorgesetzte/r: ', { b: true }), ...T(st('vg'))]),
-    P(T(`Funktion: ${F.AREAS[r.area] || '–'} · Erfahrungsstufe: ${F.LEVELS[r.level] || '–'}. MA = Selbsteinschätzung · VG = Einschätzung Vorgesetzte/r · Final = im Gespräch gemeinsam festgelegt (von HR eintragen). ⚠️ = Abweichung von 2 oder mehr Stufen. n.b. = nicht beurteilbar.`, { i: true })),
+    P(T(`Funktion: ${F.AREAS[r.area] || '–'} · Erfahrungsstufe: ${F.LEVELS[r.level] || '–'}. Faktor = Gewicht im Durchschnitt (×1, ×2, ×3). MA = Selbsteinschätzung · VG = Einschätzung Vorgesetzte/r · Final = im Gespräch gemeinsam festgelegt (von HR eintragen). ⚠️ = Abweichung von 2 oder mehr Stufen. n.b. = nicht beurteilbar.`, { i: true })),
     H(2, 'Teil A – Persönliche Leistung'),
   ];
   for (const m of modsFor(F, r.area)) {
     out.push(H(3, m.title));
-    out.push(TABLE([['Kriterium', 'MA', 'VG', 'Final', 'Beispiele MA', 'Beispiele VG'],
+    out.push(TABLE([['Kriterium', 'Faktor', 'MA', 'VG', 'Final', 'Beispiele MA', 'Beispiele VG'],
       ...m.crit.map(c => {
         const a = ma?.[c.id]?.r, b = vg?.[c.id]?.r;
         const dev = a >= 1 && b >= 1 && Math.abs(a - b) >= 2;
-        return [T((dev ? '⚠️ ' : '') + c.no + '. ' + c.t, { b: true }), rv(ma, c.id), rv(vg, c.id), finals[String(c.no)] || [], ma?.[c.id]?.c || '', vg?.[c.id]?.c || ''];
+        return [T((dev ? '⚠️ ' : '') + c.no + '. ' + c.t, { b: true }), '×' + wOf(c), rv(ma, c.id), rv(vg, c.id), finals[String(c.no)] || [], ma?.[c.id]?.c || '', vg?.[c.id]?.c || ''];
       })]));
   }
   out.push(H(3, 'A4 Gesamtbewertung persönliche Leistung'));
-  out.push(TABLE([['', 'MA', 'VG', 'Final'], ['Durchschnitt aller beurteilten Kriterien (ohne n.b.)', avg(ma, crit), avg(vg, crit), finals.avg || []]]));
+  const fin = crit.map(c => [finalNum(finals[String(c.no)]), wOf(c)]);
+  const finAvg = fin.some(([r]) => r) ? wavg(fin) : null;
+  out.push(TABLE([['', 'MA', 'VG', 'Final'], ['Gewichteter Durchschnitt aller beurteilten Kriterien (ohne n.b., auf eine Kommastelle gerundet)', avg(ma, crit), avg(vg, crit), finAvg ? T(finAvg, { b: true }) : (finals.avg || [])]]));
+  out.push(P(T('Der Final-Durchschnitt wird beim Neuaufbau aus den Final-Werten berechnet. Für den Bonus zählt nur die Spalte «Final».', { i: true })));
   for (const p of F.PARTS) {
     out.push(H(2, p.title));
     if (!ma) { out.push(P(T('Wird von der Mitarbeiterin / dem Mitarbeiter ausgefüllt, noch nicht abgegeben.', { i: true }))); continue; }
@@ -299,11 +309,12 @@ async function rebuild(env, id, r, F, ma, vg) {
   const finals = {};
   for (const b of range.filter(b => b.type === 'table' && b.has_children)) {
     const rows = await listChildren(env, b.id);
-    if (plain(rows[0]?.table_row?.cells?.[3]) !== 'Final') continue;
+    const fi = (rows[0]?.table_row?.cells || []).findIndex(c => plain(c) === 'Final');
+    if (fi < 0) continue;
     for (const row of rows.slice(1)) {
       const cells = row.table_row.cells, label = plain(cells[0]);
-      const key = /^Durchschnitt/.test(label) ? 'avg' : (label.match(/(\d+)\./) || [])[1];
-      if (key && plain(cells[3]).trim()) finals[key] = cells[3].map(t => ({ type: 'text', text: { content: t.plain_text }, annotations: t.annotations }));
+      const key = /Durchschnitt/.test(label) ? 'avg' : (label.match(/(\d+)\./) || [])[1];
+      if (key && plain(cells[fi]).trim()) finals[key] = cells[fi].map(t => ({ type: 'text', text: { content: t.plain_text }, annotations: t.annotations }));
     }
   }
   for (let i = 0; i < range.length; i += 5)

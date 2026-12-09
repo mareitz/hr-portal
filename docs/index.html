@@ -47,9 +47,10 @@ function formHTML(ans) {
   const ta = (id, a, ph, hide) => `<textarea class="c" id="q_${id}_c" maxlength="4000" placeholder="${ph}" aria-label="${ph}" ${hide ? 'hidden' : ''}>${esc(a.c || '')}</textarea>`;
   let h = `<section class="sec" id="teil-A"><h2>Teil A – Persönliche Leistung</h2>
   <p class="small">${isMA() ? 'Deine Selbsteinschätzung.' : 'Deine Einschätzung als Vorgesetzte/r.'} Funktion: <b>${esc(F.AREAS[info.area] || '–')}</b> · Erfahrungsstufe: <b>${esc(F.LEVELS[info.level] || '–')}</b>. Begründe jede Bewertung mit einem konkreten Beispiel aus dem Beurteilungszeitraum. Ausgegraute Punkte gehören zu einer höheren Erfahrungsstufe.</p>
+  <div class="note">Die Kriterien zählen unterschiedlich stark. Der Faktor steht jeweils beim Kriterium. Ein Bonus wird nur ausbezahlt, wenn das Geschäftsjahr erfolgreich war. Ist das der Fall, ergibt sich der persönliche Anteil (60 %) aus der finalen Bewertung, die wir im Gespräch gemeinsam festlegen. Die übrigen 40 % hängen von den Betriebszielen ab. Deine Einschätzung hier ist die Grundlage fürs Gespräch.</div>
   ${scaleInfo(info.level)}
   ${modsFor(info.area).map(m => `<h3 class="mod" id="mod-${m.id}">${esc(m.title)}</h3>${m.mod !== 'core' ? `<p class="small">Gilt, weil ${isMA() ? 'du' : esc(first(info.emp))} ${m.mod === 'ws' ? 'in der Werkstatt' : 'im Shop'} ${isMA() ? 'arbeitest' : 'arbeitet'}.</p>` : ''}
-   ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></legend>
+   ${m.crit.map(c => { const a = ans[c.id] || {}; return `<fieldset class="q" data-q="${c.id}"><legend class="wl"><span>${c.no}. ${esc(c.t)} <span class="req" aria-hidden="true">*</span></span><span class="wt" title="Gewicht in der Gesamtbewertung">zählt ${c.w || 1}-fach</span></legend>
    ${linesHTML(c, info.level)}${pills('q_' + c.id, PERF_OPTS(), a.r, cls)}
    ${ta(c.id, a, 'Beispiel / Begründung', a.r === 0)}</fieldset>`; }).join('')}`).join('')}
   </section>`;
@@ -110,7 +111,7 @@ function summaryHTML(ans) {
    <dt>Abgegeben</dt><dd>${esc(fts(info.submitted))}</dd></dl>
    <h2>Teil A – Persönliche Leistung</h2>`;
   for (const m of modsFor(info.area)) {
-    h += `<h3>${esc(m.title)}</h3>` + m.crit.map(c => { const a = ans[c.id] || {}; return `<div class="row"><div>${c.no}. ${esc(c.t)}</div><div class="v">${esc(rl(a.r))}</div>${a.c ? `<div class="c">${esc(a.c)}</div>` : ''}</div>`; }).join('');
+    h += `<h3>${esc(m.title)}</h3>` + m.crit.map(c => { const a = ans[c.id] || {}; return `<div class="row"><div>${c.no}. ${esc(c.t)} <span class="wt">zählt ${c.w || 1}-fach</span></div><div class="v">${esc(rl(a.r))}</div>${a.c ? `<div class="c">${esc(a.c)}</div>` : ''}</div>`; }).join('');
   }
   if (isMA()) for (const p of F.PARTS) {
     h += `<h2>${esc(p.title)}</h2>` + p.items.map(it => { const a = ans[it.id] || {}; return `<div class="row"><div>${esc(it.t)}</div><div class="v">${esc(al(a.r))}</div>${a.c ? `<div class="c">${esc(a.c)}</div>` : ''}</div>`; }).join('')

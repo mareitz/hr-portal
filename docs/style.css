@@ -67,6 +67,8 @@ html{scroll-behavior:smooth}
 .q{margin:0 0 28px;border:0;padding:0}
 .q>.lab,.q>legend{font-weight:700;display:block;margin-bottom:6px;padding:0}
 .q .req{color:var(--bad)}
+.q>legend.wl{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;width:100%}
+.wt{flex:none;font-size:12px;font-weight:600;line-height:1.4;padding:2px 9px;border-radius:999px;background:light-dark(#eef0f2,#2a2e33);color:light-dark(#4b5563,#c2c8d0);border:1px solid light-dark(#d6dade,#3a4048);white-space:nowrap}
 .q.miss>legend,.q.miss>.lab{color:var(--bad)}
 .q.miss textarea.c{border-color:var(--bad)}
 .lines{list-style:none;margin:0 0 10px;padding:0;font-size:14.5px;display:grid;gap:4px}

@@ -50,6 +50,7 @@ In `docs/config.js` bei `apiUrl` die Worker-Adresse eintragen und auf GitHub hoc
 ## Änderungen
 
 - **Fragen ändern:** in `docs/fragen.json`. Formular und Notion-Gegenüberstellung übernehmen die Änderung automatisch. Laufende Gespräche nicht während der Ausfüllphase ändern.
+- **Gewichtung ändern:** Feld `"w"` (1, 2 oder 3) beim Kriterium in `docs/fragen.json`. Das Formular zeigt «zählt n-fach», Notion die Spalte «Faktor». Die Durchschnitte MA, VG und Final werden gewichtet berechnet (ohne n.b.). Den Final-Durchschnitt rechnet der Button «Gegenüberstellung in Notion neu aufbauen» aus den eingetragenen Final-Werten.
 - **Worker ändern:** `worker/worker.js` im Cloudflare-Editor ersetzen und **Deploy**.
 
 ## Betrieb und Datenschutz

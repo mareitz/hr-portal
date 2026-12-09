@@ -91,6 +91,7 @@
     {
      "id": "k1",
      "no": 1,
+     "w": 3,
      "t": "Kundenorientierung und Beratung",
      "l": [
       [
@@ -110,6 +111,7 @@
     {
      "id": "k2",
      "no": 2,
+     "w": 2,
      "t": "Teamwork und Kommunikation",
      "l": [
       [
@@ -125,6 +127,7 @@
     {
      "id": "k3",
      "no": 3,
+     "w": 3,
      "t": "Zuverlässigkeit und Flexibilität",
      "l": [
       [
@@ -144,6 +147,7 @@
     {
      "id": "k4",
      "no": 4,
+     "w": 2,
      "t": "Fachkompetenz und Lernbereitschaft",
      "l": [
       [
@@ -163,6 +167,7 @@
     {
      "id": "k5",
      "no": 5,
+     "w": 3,
      "t": "Arbeitsqualität und Selbständigkeit",
      "l": [
       [
@@ -182,6 +187,7 @@
     {
      "id": "k6",
      "no": 6,
+     "w": 1,
      "t": "Ordnung, Organisation und Sicherheit",
      "l": [
       [
@@ -204,6 +210,7 @@
     {
      "id": "k7",
      "no": 7,
+     "w": 2,
      "t": "Reparatur und Service",
      "l": [
       [
@@ -223,6 +230,7 @@
     {
      "id": "k8",
      "no": 8,
+     "w": 1,
      "t": "Auftragsabwicklung und Dokumentation",
      "l": [
       [
@@ -242,6 +250,7 @@
     {
      "id": "k9",
      "no": 9,
+     "w": 1,
      "t": "Material und Teile",
      "l": [
       [
@@ -268,6 +277,7 @@
     {
      "id": "k10",
      "no": 10,
+     "w": 2,
      "t": "Verkaufsverhalten",
      "l": [
       [
@@ -283,6 +293,7 @@
     {
      "id": "k11",
      "no": 11,
+     "w": 1,
      "t": "Fläche und Ware",
      "l": [
       [
@@ -298,6 +309,7 @@
     {
      "id": "k12",
      "no": 12,
+     "w": 1,
      "t": "Kasse und Administration",
      "l": [
       [
