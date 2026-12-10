@@ -28,6 +28,7 @@ function fehler(e) {
   if (/rate limit|security purposes/i.test(m)) return 'Zu viele Versuche. Bitte warte kurz und versuche es dann nochmals.';
   if (/expired|invalid/i.test(m) && /token|otp/i.test(m)) return 'Der Code ist abgelaufen oder falsch. Fordere einen neuen an.';
   if (/personen_email_key|duplicate key.*email/i.test(m)) return 'Diese E-Mail-Adresse ist bereits erfasst.';
+  if (/ferien_korrekturen_tage_check/.test(m)) return 'Die Anzahl Tage darf nicht 0 sein.';
   if (/check constraint/i.test(m)) return 'Bitte prüfe die Eingaben (z. B. Zeiten, Pensum oder Daten).';
   if (/row-level security/i.test(m)) return 'Dafür fehlt dir die Berechtigung.';
   return m || 'Unbekannter Fehler';
@@ -51,16 +52,6 @@ function musterAm(rows, stichtag = today()) {
   const v = versionen.filter(x => x <= stichtag).pop();
   if (!v) return null;
   return { ab: v, tage: DAYS.map((_, i) => rows.find(r => r.gueltig_ab === v && r.wochentag === i + 1) || null) };
-}
-// Ferienanspruch im Jahr, anteilig bei Ein-/Austritt, auf halbe Tage gerundet
-function ferienAnspruch(p, jahr) {
-  const basis = p.ferien_anspruch != null ? Number(p.ferien_anspruch) : Number(EIN.ferientage_vollzeit) * p.pensum / 100;
-  const start = new Date(jahr, 0, 1), ende = new Date(jahr, 11, 31);
-  const von = p.eintritt && pd(p.eintritt) > start ? pd(p.eintritt) : start;
-  const bis = p.austritt && pd(p.austritt) < ende ? pd(p.austritt) : ende;
-  if (bis < von) return 0;
-  const tage = Math.round((bis - von) / 864e5) + 1, jt = Math.round((ende - start) / 864e5) + 1;
-  return Math.round(basis * tage / jt * 2) / 2;
 }
 
 /* ---------- Login ---------- */
@@ -103,8 +94,16 @@ async function start(session) {
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
-  nav.innerHTML = `<a href="#/">Übersicht</a>${isChef() ? '<a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a>' : ''}`;
+  nav.innerHTML = `<a href="#/">Übersicht</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a>' : ''}`;
   route();
+  offenZaehlen();
+}
+async function offenZaehlen() {
+  if (!isChef()) return;
+  let q = sb.from('ferien_antraege').select('id', { count: 'exact', head: true }).eq('status', 'beantragt');
+  if (!isAdmin()) q = q.neq('person_id', me.id);
+  const { count } = await q;
+  const el = $('#offen'); if (el) { el.hidden = !count; el.textContent = count || ''; }
 }
 $('#logout').onclick = async () => { await sb.auth.signOut(); location.hash = ''; };
 
@@ -115,6 +114,7 @@ async function route() {
   app.innerHTML = '<p class="small">Wird geladen …</p>';
   try {
     if (h === '/team' && isChef()) return await teamView();
+    if (h === '/ferien' && isChef()) return await genehmigenView();
     if (h === '/admin' && isAdmin()) return await adminView();
     if (h === '/admin/neu' && isAdmin()) return await personView(null);
     const m = h.match(/^\/person\/([0-9a-f-]{36})$/);
@@ -127,29 +127,150 @@ addEventListener('hashchange', route);
 /* ---------- Übersicht (eigene Daten) ---------- */
 async function homeView() {
   const jahr = new Date().getFullYear();
-  const [wm, chef, fei] = await Promise.all([
+  const [wm, chef, fei, konto, antr] = await Promise.all([
     sb.from('wochenmuster').select('*').eq('person_id', me.id).then(must),
     me.vorgesetzt_id ? sb.from('personen').select('vorname,nachname,email').eq('id', me.vorgesetzt_id).maybeSingle().then(must) : null,
     sb.rpc('feiertage', { j: jahr }).then(must),
+    sb.rpc('ferien_konto', { p: me.id, j: jahr }).then(must),
+    sb.from('ferien_antraege').select('*').eq('person_id', me.id).gte('bis', (jahr - 1) + '-01-01').order('von', { ascending: false }).then(must),
   ]);
   const akt = musterAm(wm);
   const ist = akt ? akt.tage.reduce((a, r) => a + stunden(r), 0) : 0;
   const kommende = fei.filter(f => f.datum >= today());
   app.innerHTML = `<h1>Hallo ${esc(me.vorname)}</h1><p class="sub">${esc(ROLLEN[me.rolle])} · Pensum ${n1(me.pensum)} %${chef ? ' · vorgesetzt: ' + esc(name(chef)) : ''}</p>
-   <div class="stats">
-    <div class="stat"><small>Ferienanspruch ${jahr}</small><b>${n1(ferienAnspruch(me, jahr))} Tage</b></div>
-    <div class="stat"><small>Soll pro Woche</small><b>${hm(sollWoche(me))} h</b></div>
-    <div class="stat"><small>Geplant pro Woche</small><b>${akt ? hm(ist) + ' h' : '–'}</b></div>
-   </div>
-   <p class="small">Ferienanträge und Zeiterfassung folgen in einer nächsten Version.</p>
-   <h2>Dein Wochenplan</h2>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
+   <h2 style="margin-top:8px">Ferien ${jahr}</h2>
+   ${kontoHTML(konto)}
+   <div class="btns" style="margin:16px 0 8px"><button class="btn" id="neu">Ferien beantragen</button></div>
+   <div id="antragbox"></div>
+   ${antraegeHTML(antr, true)}
+   <h2>Dein Wochenplan</h2>
+   <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
    <h2>Feiertage ${jahr} (Thurgau)</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
+  $('#neu').onclick = () => antragForm($('#antragbox'), me, konto);
+  zurueckziehenButtons(homeView);
 }
 function planTabelle(akt) {
   return `<p class="small">Gültig ab ${fd(akt.ab)}</p><table class="tbl"><thead><tr><th>Tag</th><th>Zeiten</th><th class="num">Stunden</th></tr></thead><tbody>
    ${akt.tage.map((r, i) => `<tr><td>${DAYS_L[i]}</td><td>${r?.von1 ? esc(r.von1.slice(0, 5) + '–' + r.bis1.slice(0, 5)) + (r.von2 ? ' · ' + esc(r.von2.slice(0, 5) + '–' + r.bis2.slice(0, 5)) : '') : '<span class="small">frei</span>'}</td><td class="num">${r?.von1 ? hm(stunden(r)) : ''}</td></tr>`).join('')}
    </tbody></table>`;
+}
+
+/* ---------- Ferien ---------- */
+const STATUS = { beantragt: ['beantragt', 'y'], genehmigt: ['genehmigt', 'ok'], abgelehnt: ['abgelehnt', 'bad'], zurueckgezogen: ['zurückgezogen', ''], storniert: ['storniert', 'bad'] };
+const tg = v => { const n = Number(v); return (Number.isInteger(n) ? String(n) : n.toFixed(1)) + (n === 1 ? ' Tag' : ' Tage'); };
+const zeitraum = a => a.von === a.bis ? fd(a.von) + (a.halb_start || a.halb_ende ? ' (halber Tag)' : '') : `${fd(a.von)}${a.halb_start ? ' (½)' : ''} – ${fd(a.bis)}${a.halb_ende ? ' (½)' : ''}`;
+function sperreBetroffen(von, bis) {
+  for (let y = +von.slice(0, 4); y <= +bis.slice(0, 4); y++) if (von <= `${y}-${EIN.sperre_bis}` && bis >= `${y}-${EIN.sperre_von}`) return true;
+  return false;
+}
+const tm = mmdd => { const [m, d] = mmdd.split('-').map(Number); return `${d}. ${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][m - 1]}`; };
+const sperreText = () => `Vom ${tm(EIN.sperre_von)} bis ${tm(EIN.sperre_bis)} gilt Feriensperre (Hochsaison).`;
+function kontoHTML(k) {
+  const ueText = k.uebertrag > 0 ? (k.verfallen > 0 ? `${tg(k.uebertrag)} aus dem Vorjahr, davon ${tg(k.verfallen)} Ende Februar verfallen` : `${tg(k.uebertrag)} aus dem Vorjahr, bis ${fd(k.uebertrag_bis)} zu beziehen${k.uebertrag_offen < k.uebertrag ? ` (noch ${tg(k.uebertrag_offen)} offen)` : ''}`) : '';
+  return `<div class="stats">
+    <div class="stat"><small>Verfügbar</small><b>${tg(k.verfuegbar)}</b></div>
+    <div class="stat"><small>Anspruch ${k.jahr}</small><b>${tg(k.anspruch)}</b></div>
+    <div class="stat"><small>Genehmigt</small><b>${tg(k.genommen)}</b></div>
+    <div class="stat"><small>Beantragt, offen</small><b>${tg(k.beantragt)}</b></div>
+   </div>
+   ${ueText ? `<p class="small">Übertrag: ${ueText}.</p>` : ''}${Number(k.korrektur) ? `<p class="small">Korrekturen durch HR: ${Number(k.korrektur) > 0 ? '+' : ''}${tg(k.korrektur)}</p>` : ''}`;
+}
+function antraegeHTML(rows, eigene, personen) {
+  if (!rows.length) return eigene ? '' : '<p class="small">Keine Ferienanträge.</p>';
+  return `<table class="tbl"><thead><tr>${personen ? '<th>Person</th>' : ''}<th>Zeitraum</th><th class="num">Tage</th><th>Status</th><th></th></tr></thead><tbody>
+   ${rows.map(a => `<tr>${personen ? `<td>${esc(name(personen[a.person_id]))}</td>` : ''}<td>${zeitraum(a)}${a.bemerkung ? `<div class="small">${esc(a.bemerkung)}</div>` : ''}${a.antwort ? `<div class="small">Antwort: ${esc(a.antwort)}</div>` : ''}</td>
+     <td class="num">${n1(a.tage)}</td><td><span class="chip ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span></td>
+     <td class="num">${eigene && a.status === 'beantragt' ? `<button class="btn ghost sm" data-zurueck="${a.id}">Zurückziehen</button>` : ''}</td></tr>`).join('')}
+   </tbody></table>`;
+}
+function zurueckziehenButtons(neuLaden) {
+  document.querySelectorAll('[data-zurueck]').forEach(b => b.onclick = async () => {
+    if (!confirm('Antrag zurückziehen?')) return;
+    try { must(await sb.from('ferien_antraege').update({ status: 'zurueckgezogen' }).eq('id', b.dataset.zurueck)); toast('Zurückgezogen'); neuLaden(); }
+    catch (e) { toast(fehler(e)); }
+  });
+}
+function antragForm(box, person, konto) {
+  box.innerHTML = `<form id="af" class="card form" style="margin-bottom:20px"><h3>Ferien beantragen</h3>
+    <div class="fgrid">
+     <div class="field"><label for="a_von">Von</label><input type="date" id="a_von" required></div>
+     <div class="field"><label for="a_bis">Bis</label><input type="date" id="a_bis" required></div>
+    </div>
+    <div class="field"><label><input type="checkbox" id="a_hs"> <span id="hs_l">Erster Tag nur halb</span></label><label id="he_w"><input type="checkbox" id="a_he"> Letzter Tag nur halb</label></div>
+    <div class="field"><label for="a_bem">Bemerkung (freiwillig)</label><textarea id="a_bem" maxlength="1000" style="min-height:60px"></textarea></div>
+    <div class="note" id="a_info" hidden></div>
+    <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Antrag senden</button><button class="btn ghost" type="button" id="a_abbr">Abbrechen</button></div>
+    <div class="err" id="aerr" role="alert"></div></form>`;
+  const v = () => $('#a_von').value, b = () => $('#a_bis').value;
+  let seq = 0;
+  const upd = async ev => {
+    if (ev?.target?.id === 'a_von' && v() && (!b() || b() < v())) $('#a_bis').value = v();
+    const ein = v() && b() && v() === b();
+    $('#he_w').hidden = !!ein; $('#hs_l').textContent = ein ? 'Nur ein halber Tag' : 'Erster Tag nur halb';
+    const info = $('#a_info');
+    if (!v() || !b() || b() < v()) { info.hidden = true; return; }
+    const my = ++seq;
+    const { data: tage, error } = await sb.rpc('ferien_tage', { p: person.id, d_von: v(), d_bis: b(), hs: $('#a_hs').checked, he: ein ? $('#a_hs').checked : $('#a_he').checked });
+    if (my !== seq) return;
+    const teile = [];
+    if (error) teile.push(esc(fehler(error)));
+    else {
+      teile.push(Number(tage) > 0 ? `Dieser Antrag braucht <b>${tg(tage)}</b>. Gezählt werden nur deine Arbeitstage laut Wochenplan, ohne Feiertage.` : '<span class="warn">In diesem Zeitraum hast du keine Arbeitstage.</span>');
+      if (konto && v().slice(0, 4) == konto.jahr && Number(tage) > Number(konto.verfuegbar)) teile.push(`<span class="warn">Das ist mehr als dein verfügbares Guthaben (${tg(konto.verfuegbar)}).</span>`);
+    }
+    if (sperreBetroffen(v(), b())) teile.push(sperreText());
+    info.innerHTML = teile.map(t => `<div>${t}</div>`).join(''); info.hidden = false;
+  };
+  box.querySelector('#af').addEventListener('input', upd);
+  box.querySelector('#af').addEventListener('change', upd);
+  $('#a_abbr').onclick = () => box.innerHTML = '';
+  $('#a_von').focus();
+  $('#af').onsubmit = async e => {
+    e.preventDefault(); $('#aerr').textContent = '';
+    if (b() < v()) { $('#aerr').textContent = 'Das Enddatum liegt vor dem Startdatum.'; return; }
+    const ein = v() === b();
+    try {
+      must(await sb.from('ferien_antraege').insert({ person_id: person.id, von: v(), bis: b(), halb_start: $('#a_hs').checked, halb_ende: ein ? $('#a_hs').checked : $('#a_he').checked, bemerkung: $('#a_bem').value.trim() || null }));
+      toast('Antrag gesendet'); route();
+    } catch (er) { $('#aerr').textContent = fehler(er); }
+  };
+}
+
+async function genehmigenView() {
+  const pers = must(await sb.from('personen').select('id,vorname,nachname,vorgesetzt_id').order('nachname'));
+  const P = Object.fromEntries(pers.map(p => [p.id, p]));
+  const alle = must(await sb.from('ferien_antraege').select('*').in('status', ['beantragt', 'genehmigt']).gte('bis', today()).order('von'));
+  const fremd = a => isAdmin() || a.person_id !== me.id;
+  const offen = alle.filter(a => a.status === 'beantragt' && fremd(a));
+  const kommend = alle.filter(a => a.status === 'genehmigt' && fremd(a));
+  const konten = {};
+  await Promise.all([...new Set(offen.map(a => a.person_id + '|' + a.von.slice(0, 4)))].map(async k => { const [p, j] = k.split('|'); konten[k] = must(await sb.rpc('ferien_konto', { p, j: +j })); }));
+  const gruppe = id => P[id]?.vorgesetzt_id ?? null;
+  app.innerHTML = `<h1>Ferien genehmigen</h1><p class="sub">${isAdmin() ? 'Alle offenen Anträge.' : 'Offene Anträge deines Teams.'}</p>
+   ${offen.length ? offen.map(a => {
+     const k = konten[a.person_id + '|' + a.von.slice(0, 4)];
+     const ueber = alle.filter(x => x.id !== a.id && x.person_id !== a.person_id && x.von <= a.bis && x.bis >= a.von && (x.person_id === gruppe(a.person_id) || gruppe(x.person_id) === gruppe(a.person_id)));
+     return `<div class="card" style="margin-bottom:14px"><h3>${esc(name(P[a.person_id]))}</h3>
+      <p style="margin:4px 0"><b>${zeitraum(a)}</b> · ${tg(a.tage)}</p>
+      ${a.bemerkung ? `<p class="small">Bemerkung: ${esc(a.bemerkung)}</p>` : ''}
+      <p class="small">Guthaben ${a.von.slice(0, 4)}: ${tg(k.verfuegbar)} verfügbar, wenn alle offenen Anträge genehmigt werden${Number(k.verfuegbar) < 0 ? ' <span class="warn">(überzogen)</span>' : ''}</p>
+      ${sperreBetroffen(a.von, a.bis) ? `<p class="small"><span class="warn">${sperreText()}</span></p>` : ''}
+      ${ueber.length ? `<p class="small"><span class="warn">Gleichzeitig abwesend:</span> ${ueber.map(x => `${esc(name(P[x.person_id]))} (${zeitraum(x)}, ${STATUS[x.status][0]})`).join(' · ')}</p>` : '<p class="small">Niemand aus dem Team ist gleichzeitig abwesend.</p>'}
+      <div class="field" style="margin:10px 0"><label for="ant_${a.id}" class="small">Bemerkung an ${esc(P[a.person_id]?.vorname)} (freiwillig)</label><textarea id="ant_${a.id}" maxlength="1000" style="min-height:50px"></textarea></div>
+      <div class="btns"><button class="btn" data-ok="${a.id}">Genehmigen</button><button class="btn ghost" data-no="${a.id}">Ablehnen</button></div></div>`; }).join('')
+   : '<div class="empty">Keine offenen Anträge.</div>'}
+   <h2>Kommende genehmigte Ferien</h2>
+   ${kommend.length ? `<table class="tbl"><thead><tr><th>Person</th><th>Zeitraum</th><th class="num">Tage</th><th></th></tr></thead><tbody>
+     ${kommend.map(a => `<tr><td>${esc(name(P[a.person_id]))}</td><td>${zeitraum(a)}</td><td class="num">${n1(a.tage)}</td><td class="num"><button class="btn ghost sm" data-storno="${a.id}">Stornieren</button></td></tr>`).join('')}</tbody></table>`
+     : '<p class="small">Keine.</p>'}`;
+  const entscheid = async (id, status) => {
+    try { must(await sb.from('ferien_antraege').update({ status, antwort: ($('#ant_' + id)?.value || '').trim() || null }).eq('id', id)); toast(status === 'genehmigt' ? 'Genehmigt' : status === 'abgelehnt' ? 'Abgelehnt' : 'Storniert'); offenZaehlen(); genehmigenView(); }
+    catch (e) { toast(fehler(e)); }
+  };
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => entscheid(b.dataset.ok, 'genehmigt'));
+  document.querySelectorAll('[data-no]').forEach(b => b.onclick = () => entscheid(b.dataset.no, 'abgelehnt'));
+  document.querySelectorAll('[data-storno]').forEach(b => b.onclick = () => { if (confirm('Genehmigte Ferien stornieren? Die Person erhält eine Mail.')) entscheid(b.dataset.storno, 'storniert'); });
 }
 
 /* ---------- Team / Admin-Liste ---------- */
@@ -203,6 +324,12 @@ async function personView(id) {
   const wm = id ? must(await sb.from('wochenmuster').select('*').eq('person_id', id)) : [];
   const versionen = [...new Set(wm.map(r => r.gueltig_ab))].sort().reverse();
   const akt = musterAm(wm), back = isAdmin() ? '#/admin' : '#/team';
+  const jahr = new Date().getFullYear();
+  const [konto, antr, korr] = id ? await Promise.all([
+    sb.rpc('ferien_konto', { p: id, j: jahr }).then(must),
+    sb.from('ferien_antraege').select('*').eq('person_id', id).order('von', { ascending: false }).limit(30).then(must),
+    sb.from('ferien_korrekturen').select('*').eq('person_id', id).order('jahr', { ascending: false }).order('erstellt', { ascending: false }).then(must),
+  ]) : [null, [], []];
   const ro = !isAdmin() ? 'disabled' : '';
 
   app.innerHTML = `<p><a href="${back}" class="small">← zurück</a></p><h1>${id ? esc(name(p)) : 'Neue Person'}</h1>
@@ -236,7 +363,29 @@ async function personView(id) {
      <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p>
      <div class="btns"><button class="btn" type="submit">Version speichern</button></div><div class="err" id="werr" role="alert"></div></form>
     ${versionen.length ? `<h3 style="margin-top:24px">Alle Versionen</h3><table class="tbl">${versionen.map(v => { const tot = wm.filter(r => r.gueltig_ab === v).reduce((a, r) => a + stunden(r), 0);
-      return `<tr><td>ab ${fd(v)}${akt?.ab === v ? ' <span class="chip ok">aktuell</span>' : v > today() ? ' <span class="chip">geplant</span>' : ''}</td><td class="num">${hm(tot)} h</td><td class="num"><button class="btn ghost sm" data-delv="${v}">Löschen</button></td></tr>`; }).join('')}</table>` : ''}` : ''}`;
+      return `<tr><td>ab ${fd(v)}${akt?.ab === v ? ' <span class="chip ok">aktuell</span>' : v > today() ? ' <span class="chip">geplant</span>' : ''}</td><td class="num">${hm(tot)} h</td><td class="num"><button class="btn ghost sm" data-delv="${v}">Löschen</button></td></tr>`; }).join('')}</table>` : ''}` : ''}
+   ${id ? `<h2>Ferien ${jahr}</h2>${kontoHTML(konto)}${antraegeHTML(antr, false)}
+    <h3 style="margin-top:24px">Korrekturen und Übertrag</h3>
+    ${korr.length ? `<table class="tbl"><thead><tr><th>Jahr</th><th>Art</th><th class="num">Tage</th><th>Bemerkung</th><th></th></tr></thead><tbody>${korr.map(k => `<tr><td>${k.jahr}</td><td>${k.art === 'uebertrag' ? 'Übertrag' : 'Korrektur'}</td><td class="num">${Number(k.tage) > 0 ? '+' : ''}${n1(k.tage)}</td><td>${esc(k.bemerkung)}</td><td class="num">${isAdmin() ? `<button class="btn ghost sm" data-delk="${k.id}">Löschen</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Keine.</p>'}
+    ${isAdmin() ? `<form id="kf" class="form" style="margin-top:12px"><div class="fgrid">
+      <div class="field"><label for="k_j">Jahr</label><input type="number" id="k_j" value="${jahr}" min="2000" max="2100" required></div>
+      <div class="field"><label for="k_a">Art</label><select id="k_a"><option value="korrektur">Korrektur (verfällt nicht)</option><option value="uebertrag">Übertrag aus dem Vorjahr (verfällt Ende Februar)</option></select></div>
+      <div class="field"><label for="k_t">Tage (+ oder −)</label><input type="number" id="k_t" step="0.5" required></div>
+      <div class="field"><label for="k_b">Bemerkung</label><input type="text" id="k_b" maxlength="500" required></div>
+     </div><button class="btn ghost" type="submit">Korrektur speichern</button><div class="err" id="kerr" role="alert"></div></form>
+     <p class="small">Ab ${esc(EIN.ferien_start_jahr)} wird der Übertrag automatisch aus dem Vorjahr berechnet. Resttage aus früheren Jahren hier als «Übertrag» erfassen.</p>` : ''}` : ''}`;
+
+  if (id && isAdmin()) {
+    $('#kf').onsubmit = async e => {
+      e.preventDefault(); $('#kerr').textContent = '';
+      try { must(await sb.from('ferien_korrekturen').insert({ person_id: id, jahr: +$('#k_j').value, art: $('#k_a').value, tage: +$('#k_t').value, bemerkung: $('#k_b').value.trim() })); toast('Gespeichert'); personView(id); }
+      catch (er) { $('#kerr').textContent = fehler(er); }
+    };
+    document.querySelectorAll('[data-delk]').forEach(b => b.onclick = async () => {
+      if (!confirm('Korrektur löschen?')) return;
+      try { must(await sb.from('ferien_korrekturen').delete().eq('id', b.dataset.delk)); toast('Gelöscht'); personView(id); } catch (er) { $('#kerr').textContent = fehler(er); }
+    });
+  }
 
   if (isAdmin()) {
     $('#pf').onsubmit = async e => {
