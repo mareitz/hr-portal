@@ -85,13 +85,37 @@ Die **Object-ID** findet man unter **Enterprise applications → Personalportal 
 
 5. Testen: im Portal mit einer erfassten Adresse anmelden. Kommt keine Mail, unter **Edge Functions → send-email → Logs** nachsehen.
 
+## 4. Ferien (Etappe 2)
+
+1. **SQL Editor:** [`supabase/portal-ferien.sql`](supabase/portal-ferien.sql) ausführen. Die Datei kann mehrfach ausgeführt werden.
+2. **Mails bei Anträgen und Entscheiden:** erst einrichten, wenn Schritt 3 erledigt ist.
+   - **Edge Functions → Deploy a new function → Via Editor:** Name `ferien-mail`, Inhalt von [`supabase/functions/ferien-mail/index.ts`](supabase/functions/ferien-mail/index.ts) einfügen → **Deploy**.
+   - Bei der Funktion **Verify JWT** ausschalten.
+   - Die Secrets aus Schritt 3 gelten auch für diese Funktion.
+   - **SQL Editor:**
+
+     ```sql
+     update public.einstellungen set mail_webhook_url = 'https://<projekt>.supabase.co/functions/v1/ferien-mail' where id = 1;
+     ```
+
+   Solange dieses Feld leer ist, werden keine Ferien-Mails verschickt. Das Portal funktioniert trotzdem.
+
+So funktioniert es:
+- **Gezählt werden** nur Arbeitstage laut Wochenplan, ohne Feiertage. Ein halber Tag zählt 0.5. Ohne Wochenplan gilt Montag bis Freitag.
+- **Anspruch:** 20 Tage × Pensum, anteilig bei Ein- oder Austritt, gerundet auf halbe Tage.
+- **Übertrag:** Ab 2027 werden Resttage automatisch ins Folgejahr übertragen. Sie müssen bis Ende Februar bezogen sein, danach verfallen sie. Ein Minus wird abgezogen und verfällt nicht.
+- **Resttage aus 2026:** HR erfasst sie pro Person unter Admin → Person → «Korrekturen und Übertrag» als «Übertrag 2027».
+- **Feriensperre:** Für Anträge vom 1. März bis 30. Juni erscheint nur ein Hinweis. Die vorgesetzte Person entscheidet.
+- **Wer genehmigt:** die vorgesetzte Person. Hat jemand keine vorgesetzte Person, gehen die Anträge an die Admins.
+- **Änderungen am Antrag:** Er ist danach nicht mehr änderbar. Offene Anträge zieht die Person selbst zurück. Genehmigte Ferien kann nur die vorgesetzte Person oder der Admin stornieren.
+
 ## Rollen
 
 | Rolle | Darf |
 |---|---|
 | Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen |
-| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen (später: Ferien genehmigen) |
-| Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage (später: Ferien beantragen, Zeit erfassen) |
+| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren |
+| Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto (später: Zeit erfassen) |
 
 ## Datenschutz
 
