@@ -341,7 +341,7 @@ async function personView(id) {
      <div class="field"><label for="p_em">E-Mail-Adresse (für die Anmeldung)</label><input type="email" id="p_em" value="${esc(p.email)}" required ${ro}></div>
      <div class="field"><label for="p_ro">Rolle</label><select id="p_ro" ${ro}>${Object.entries(ROLLEN).map(([k, v]) => `<option value="${k}" ${p.rolle === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
      <div class="field"><label for="p_vg">Vorgesetzte Person (genehmigt Ferien)</label><select id="p_vg" ${ro}><option value="">– keine –</option>${chefs.filter(c => c.id !== id).map(c => `<option value="${c.id}" ${p.vorgesetzt_id === c.id ? 'selected' : ''}>${esc(name(c))}</option>`).join('')}${!isAdmin() && p.vorgesetzt_id ? `<option selected>${esc(name(me))}</option>` : ''}</select></div>
-     <div class="field"><label for="p_pe">Pensum in %</label><input type="number" id="p_pe" min="1" max="100" step="5" value="${esc(p.pensum)}" required ${ro}></div>
+     <div class="field"><label for="p_pe">Pensum in %</label><input type="number" id="p_pe" min="1" max="100" step="any" value="${esc(p.pensum)}" required ${ro}></div>
      <div class="field"><label for="p_ei">Eintritt</label><input type="date" id="p_ei" value="${esc(p.eintritt || '')}" ${ro}></div>
      <div class="field"><label for="p_au">Austritt</label><input type="date" id="p_au" value="${esc(p.austritt || '')}" ${ro}></div>
      <div class="field"><label for="p_fa">Ferientage pro Jahr (leer = ${n1(Number(EIN.ferientage_vollzeit))} × Pensum)</label><input type="number" id="p_fa" min="0" max="60" step="0.5" value="${esc(p.ferien_anspruch ?? '')}" ${ro}></div>
