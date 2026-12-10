@@ -1,0 +1,99 @@
+# Personalportal – Einrichtung
+
+Adresse: **https://mareitz.github.io/hr-portal/portal/**
+
+Das Portal läuft auf dem bestehenden Supabase-Projekt. Die Feedbackgespräche (Notion) sind davon unabhängig.
+
+## 1. Datenbank (einmalig, bei Updates erneut)
+
+1. Supabase → **SQL Editor** → «New query».
+2. Inhalt von [`supabase/portal.sql`](supabase/portal.sql) einfügen → **Run**. Die Datei kann gefahrlos mehrfach ausgeführt werden.
+3. Ersten Admin anlegen (eigene Adresse einsetzen) → **Run**:
+
+   ```sql
+   insert into public.personen (email, vorname, nachname, rolle)
+   values ('deine@adresse.ch', 'Vorname', 'Nachname', 'admin');
+   ```
+
+Die Tabellen `people`, `reviews`, `forms` und `signatures` stammen aus der ersten Feedback-Version und werden nicht mehr gebraucht. Sie können später gelöscht werden.
+
+## 2. Anmeldung (Supabase → Authentication)
+
+- **URL Configuration:**
+  - Site URL: `https://mareitz.github.io/hr-portal/portal/`
+  - Redirect URLs: dieselbe Adresse hinzufügen.
+- **Sign In / Providers → Email:**
+  - eingeschaltet lassen.
+  - «Confirm email» darf eingeschaltet bleiben.
+- Nur Personen, die im Portal erfasst sind, können sich anmelden. Eine Sperre in der Datenbank weist alle anderen Adressen ab.
+
+Solange Schritt 3 nicht erledigt ist, verschickt Supabase die Anmelde-Mails selbst. Das funktioniert nur für Adressen von Mitgliedern des Supabase-Teams und höchstens für wenige Mails pro Stunde. Zum Testen reicht das.
+
+## 3. Mailversand über Microsoft 365 (einmalig, M365-Admin)
+
+Microsoft schaltet den Versand per SMTP mit Passwort Ende 2026 ab. Darum läuft der Versand über **Microsoft Graph**. Die App darf nur aus **einem** Postfach senden, dem Absender.
+
+### 3a. App registrieren (Microsoft Entra Admin Center)
+
+1. **Entra ID → App registrations → New registration**
+   - Name: `Personalportal Mailversand`
+   - Supported account types: *Single tenant*, Redirect URI leer lassen → **Register**.
+2. Auf der Übersichtsseite notieren:
+   - **Application (client) ID**
+   - **Directory (tenant) ID**
+3. **Certificates & secrets → New client secret**
+   - Ablauf: 24 Monate.
+   - Den **Value** sofort kopieren, er wird später nicht mehr angezeigt.
+   - Ablaufdatum im Kalender eintragen, vorher ein neues Secret erstellen.
+4. **API permissions:** In diesem Schritt keine Berechtigung hinzufügen. Der Zugriff wird in 3b auf das eine Postfach beschränkt.
+
+### 3b. Senden nur aus dem Absender-Postfach erlauben (Exchange Online PowerShell)
+
+```powershell
+Connect-ExchangeOnline
+# Service Principal der App in Exchange bekannt machen (IDs aus Entra: App registrations bzw. Enterprise applications)
+New-ServicePrincipal -AppId <Application-ID> -ObjectId <Object-ID aus «Enterprise applications»> -DisplayName "Personalportal Mailversand"
+# Bereich: nur das Absender-Postfach
+New-ManagementScope -Name "Personalportal Absender" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'absender@firma.ch'"
+# Recht «Mail senden» nur in diesem Bereich
+New-ManagementRoleAssignment -App <Application-ID> -Role "Application Mail.Send" -CustomResourceScope "Personalportal Absender"
+# Test: sollte InScope = True zeigen
+Test-ServicePrincipalAuthorization -Identity <Application-ID> -Resource absender@firma.ch
+```
+
+Die **Object-ID** findet man unter **Enterprise applications → Personalportal Mailversand → Object ID**. Nicht die ID aus «App registrations» verwenden.
+
+### 3c. Mail-Funktion in Supabase
+
+1. Supabase → **Edge Functions → Deploy a new function → Via Editor**
+   - Name: `send-email`
+   - Inhalt von [`supabase/functions/send-email/index.ts`](supabase/functions/send-email/index.ts) einfügen → **Deploy**.
+2. Bei der Funktion unter **Details** die Option **Verify JWT** ausschalten.
+3. **Authentication → Hooks → Add hook → Send Email Hook**
+   - Typ: *HTTPS*
+   - URL: `https://<projekt>.supabase.co/functions/v1/send-email`
+   - **Generate secret** klicken und das Secret kopieren.
+4. **Edge Functions → Secrets** folgende Werte eintragen:
+
+   | Name | Wert |
+   |---|---|
+   | `SEND_EMAIL_HOOK_SECRET` | Secret aus Schritt 3 (beginnt mit `v1,whsec_`) |
+   | `MS_TENANT_ID` | Directory (tenant) ID |
+   | `MS_CLIENT_ID` | Application (client) ID |
+   | `MS_CLIENT_SECRET` | Client-Secret-Value |
+   | `MAIL_FROM` | Absender-Postfach |
+
+5. Testen: im Portal mit einer erfassten Adresse anmelden. Kommt keine Mail, unter **Edge Functions → send-email → Logs** nachsehen.
+
+## Rollen
+
+| Rolle | Darf |
+|---|---|
+| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen |
+| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen (später: Ferien genehmigen) |
+| Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage (später: Ferien beantragen, Zeit erfassen) |
+
+## Datenschutz
+
+- **Zugriff:** Die Zugriffsregeln gelten direkt in der Datenbank. Jede Person sieht nur sich selbst, Vorgesetzte zusätzlich ihr Team, der Admin alles.
+- **Schlüssel:** Im Browser liegt nur der öffentliche «publishable» Schlüssel. Geheime Schlüssel sind nur als Secrets in Supabase hinterlegt, nie im Repository.

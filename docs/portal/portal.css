@@ -1,0 +1,22 @@
+/* Ergänzungen fürs Personalportal (Basis: ../style.css) */
+input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:44px}
+.nav{display:flex;gap:4px;flex-wrap:wrap}
+.nav a{text-decoration:none;color:var(--mute);font-weight:600;font-size:15px;padding:6px 12px;border-radius:8px}
+.nav a:hover{color:var(--ink);background:var(--soft)}
+.nav a.on{color:var(--ink);background:var(--soft)}
+.narrow{max-width:460px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 8px}
+.stat{background:var(--soft);border-radius:12px;padding:14px 16px}
+.stat small{display:block;color:var(--mute);font-size:13px;font-weight:600}
+.stat b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.wm{width:100%;border-collapse:collapse;font-size:15px}
+.wm th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}
+.wm td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.wm td.d{font-weight:700;width:3.2em}
+.wm input[type=time]{min-height:38px;padding:6px 8px;font-size:15px}
+.wm .off td:not(.d):not(.t){opacity:.35}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.warn{color:var(--bad);font-weight:600}
+.okc{color:var(--ok);font-weight:600}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+@media(max-width:700px){.wm .opt{display:none}}
