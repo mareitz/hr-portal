@@ -145,6 +145,11 @@ begin
   if tg_op = 'DELETE' and old.user_id = auth.uid() then
     raise exception 'Du kannst dich nicht selbst löschen.';
   end if;
+  if tg_op = 'INSERT' then
+    -- bereits vorhandenen Login (z. B. aus der ersten Version) gleich verknüpfen
+    new.user_id := (select u.id from auth.users u where u.email::citext = new.email limit 1);
+    return new;
+  end if;
   if tg_op = 'UPDATE' and new.email <> old.email then
     -- neue Adresse: mit bestehendem Login verknüpfen oder beim nächsten Login neu
     new.user_id := (select u.id from auth.users u where u.email::citext = new.email limit 1);
@@ -152,7 +157,7 @@ begin
   return coalesce(new, old);
 end $$;
 drop trigger if exists personen_guard on public.personen;
-create trigger personen_guard before update or delete on public.personen
+create trigger personen_guard before insert or update or delete on public.personen
   for each row execute function public.personen_guard();
 
 -- ---------------------------------------------------------------------
