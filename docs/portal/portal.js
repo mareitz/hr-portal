@@ -24,6 +24,7 @@ function toast(t) { let el = $('.toast'); if (!el) { el = document.createElement
 
 function fehler(e) {
   const m = String(e?.message || e || '');
+  if (/Microsoft-Anmeldung|Mailversand/.test(m)) return 'Die Anmelde-Mail konnte nicht verschickt werden. ' + m;
   if (/nicht freigeschaltet|Database error saving new user/i.test(m)) return 'Diese E-Mail-Adresse ist für das Personalportal nicht freigeschaltet. Wende dich an HR.';
   if (/rate limit|security purposes/i.test(m)) return 'Zu viele Versuche. Bitte warte kurz und versuche es dann nochmals.';
   if (/expired|invalid/i.test(m) && /token|otp/i.test(m)) return 'Der Code ist abgelaufen oder falsch. Fordere einen neuen an.';
