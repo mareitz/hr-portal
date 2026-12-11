@@ -75,6 +75,8 @@ ${d.token ? `<p>Oder gib diesen Code im Portal ein: <b style="font-size:18px;let
     return new Response('{}', { headers: { 'content-type': 'application/json' } });
   } catch (e) {
     console.error(e);
-    return new Response(JSON.stringify({ error: { http_code: 500, message: String((e as Error).message || e) } }), { status: 500, headers: { 'content-type': 'application/json' } });
+    // Status 200 mit Fehlerobjekt: So reicht Supabase Auth die Meldung an das Portal weiter,
+    // statt nur «Unexpected status code returned from hook: 500» anzuzeigen.
+    return new Response(JSON.stringify({ error: { http_code: 500, message: String((e as Error).message || e) } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
 });
