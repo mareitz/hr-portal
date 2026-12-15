@@ -27,7 +27,7 @@ const AGREE_OPTS = () => F.AGREE.map(([v, l]) => [v, v, l]);
 const isMA = () => info.role === 'ma';
 
 function pills(name, opts, cur, cls) {
-  return `<div class="pills ${cls}">${opts.map(([v, show, l], i) => `<label class="pill"><input type="radio" name="${name}" id="${name}_${i}" value="${v}" ${cur != null && String(cur) === String(v) ? 'checked' : ''}><span>${esc(show)}${l ? `<small>${esc(l)}</small>` : ''}</span></label>`).join('')}</div>`;
+  return `<div class="pills ${cls}" style="--n:${opts.length};--m:${Math.ceil(opts.length / 2)}">${opts.map(([v, show, l], i) => `<label class="pill"><input type="radio" name="${name}" id="${name}_${i}" value="${v}" ${cur != null && String(cur) === String(v) ? 'checked' : ''}><span>${esc(show)}${l ? `<small>${esc(l)}</small>` : ''}</span></label>`).join('')}</div>`;
 }
 function introText() {
   const emp = esc(info.emp), mgr = esc(info.mgr);
