@@ -17,7 +17,7 @@
  "PERF": [
   [
    5,
-   "Anforderungen weit übertroffen",
+   "Anforderungen deutlich übertroffen",
    "Übertrifft die Erwartungen der eigenen Erfahrungsstufe deutlich und dauerhaft, ist Vorbild für andere."
   ],
   [
@@ -27,7 +27,7 @@
   ],
   [
    3,
-   "Anforderungen voll erfüllt",
+   "Anforderungen erfüllt",
    "Erfüllt die Erwartungen der eigenen Erfahrungsstufe vollständig. Das ist die erwartete Leistung."
   ],
   [
@@ -49,9 +49,9 @@
  "PERF_SHORT": {
   "1": "nicht erfüllt",
   "2": "teilweise erfüllt",
-  "3": "voll erfüllt",
+  "3": "erfüllt",
   "4": "übertroffen",
-  "5": "weit übertroffen",
+  "5": "deutlich übertroffen",
   "0": "n.b."
  },
  "AGREE": [
