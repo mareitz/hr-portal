@@ -124,6 +124,17 @@ Was auf die Liste kommt (Portal → app-room):
 
 Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre Frei-Serien mit app-room. Abweichungen schreibt sie in die Notiz des Punkts, korrigiert aber nichts selbst. Andere Abwesenheiten (Krank, Berufsschule, ÜK, Feiertage) bleiben unberührt.
 
+## 6. Kalender
+
+1. **SQL Editor:** `supabase/portal-kalender.sql` ausführen.
+2. Im Portal erscheint für alle der Menüpunkt **Kalender**: eine Monatsansicht mit einer Zeile pro Person.
+
+- **Weiss:** Arbeitstag laut Wochenplan (ohne Wochenplan: Mo–Fr). **Grau:** frei. **Grau gestreift:** Feiertag.
+- **Grün:** genehmigte Ferien, bei halben Tagen nur zur Hälfte (links Vormittag, rechts Nachmittag). **Gelb gestreift:** beantragte Ferien.
+- Ferien erscheinen nur an Arbeitstagen.
+- **Sichtbarkeit:** Arbeitstage, freie Tage und genehmigte Ferien sehen alle. Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin. Bemerkungen zu Anträgen erscheinen im Kalender nie.
+- **«Absenz anfragen»** öffnet den Ferienantrag als Dialog.
+
 ## Rollen
 
 | Rolle | Darf |

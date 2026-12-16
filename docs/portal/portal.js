@@ -95,7 +95,7 @@ async function start(session) {
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
-  nav.innerHTML = `<a href="#/">Übersicht</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
+  nav.innerHTML = `<a href="#/">Übersicht</a><a href="#/kalender">Kalender</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
   route();
   offenZaehlen();
 }
@@ -118,6 +118,7 @@ async function route() {
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team'))));
   app.innerHTML = '<p class="small">Wird geladen …</p>';
   try {
+    if (h === '/kalender') return await kalenderView();
     if (h === '/team' && isChef()) return await teamView();
     if (h === '/ferien' && isChef()) return await genehmigenView();
     if (h === '/admin' && isAdmin()) return await adminView();
@@ -197,7 +198,7 @@ function zurueckziehenButtons(neuLaden) {
     catch (e) { toast(fehler(e)); }
   });
 }
-function antragForm(box, person, konto) {
+function antragForm(box, person, konto, fertig) {
   box.innerHTML = `<form id="af" class="card form" style="margin-bottom:20px"><h3>Ferien beantragen</h3>
     <div class="fgrid">
      <div class="field"><label for="a_von">Von</label><input type="date" id="a_von" required></div>
@@ -232,7 +233,7 @@ function antragForm(box, person, konto) {
   };
   box.querySelector('#af').addEventListener('input', upd);
   box.querySelector('#af').addEventListener('change', upd);
-  $('#a_abbr').onclick = () => box.innerHTML = '';
+  $('#a_abbr').onclick = () => fertig ? fertig(false) : box.innerHTML = '';
   $('#a_von').focus();
   $('#af').onsubmit = async e => {
     e.preventDefault(); $('#aerr').textContent = '';
@@ -242,7 +243,7 @@ function antragForm(box, person, konto) {
     if (ein && $('#a_hs').checked && !ht) { $('#aerr').textContent = 'Bitte wähle, ob du am Vormittag oder am Nachmittag frei nimmst.'; return; }
     try {
       must(await sb.from('ferien_antraege').insert({ person_id: person.id, von: v(), bis: b(), halb_start: $('#a_hs').checked, halb_ende: ein ? $('#a_hs').checked : $('#a_he').checked, halbtag: ein && $('#a_hs').checked ? ht : null, bemerkung: $('#a_bem').value.trim() || null }));
-      toast('Antrag gesendet'); route();
+      toast('Antrag gesendet'); fertig ? fertig(true) : route();
     } catch (er) { $('#aerr').textContent = fehler(er); }
   };
 }
@@ -325,6 +326,61 @@ async function adminView() {
     try { EIN = must(await sb.from('einstellungen').update({ vollzeit_stunden: +$('#e_vz').value, ferientage_vollzeit: +$('#e_ft').value }).eq('id', 1).select().single()); toast('Gespeichert'); adminView(); }
     catch (er) { $('#eerr').textContent = fehler(er); }
   };
+}
+
+/* ---------- Kalender: Monatsansicht aller Mitarbeitenden ---------- */
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+let kalMonat = null; // 'JJJJ-MM'
+const KAL_TEXT = { arbeit: 'Arbeitstag', frei: 'frei', feiertag: 'Feiertag', aus: 'nicht angestellt' };
+const FER_TEXT = { FE: 'Ferien', VF: 'Ferien Vormittag (halber Tag)', NF: 'Ferien Nachmittag (halber Tag)' };
+function kalZelle(t) {
+  // Ferien zählen nur an Arbeitstagen; an freien Tagen und Feiertagen bleibt die Grundfarbe
+  const fer = t.f && t.a === 'arbeit' ? t.f : null;
+  const cls = ['kz', 'kz-' + t.a];
+  if (fer) cls.push('kz-' + fer.toLowerCase(), t.b ? 'kz-antrag' : 'kz-ok');
+  return { cls: cls.join(' '), fer };
+}
+async function kalenderView() {
+  if (!kalMonat) kalMonat = today().slice(0, 7);
+  const [j, m] = kalMonat.split('-').map(Number);
+  const [daten, konto] = await Promise.all([
+    sb.rpc('kalender', { j, m }).then(must),
+    sb.rpc('ferien_konto', { p: me.id, j: new Date().getFullYear() }).then(must),
+  ]);
+  const n = new Date(j, m, 0).getDate(), heute = today();
+  const ft = Object.fromEntries(daten.feiertage.map(f => [f.datum, f.name]));
+  const tage = Array.from({ length: n }, (_, i) => { const d = ds(new Date(j, m - 1, i + 1)); return { d, wt: new Date(j, m - 1, i + 1).getDay() }; });
+  const kopf = tage.map(t => `<th class="${t.wt === 0 || t.wt === 6 ? 'we' : ''}${t.d === heute ? ' heute' : ''}" title="${ft[t.d] ? esc(ft[t.d]) : ''}"><span>${WT[t.wt]}</span>${Number(t.d.slice(8))}</th>`).join('');
+  const zeilen = daten.personen.map(p => `<tr${p.ich ? ' class="ich"' : ''}><th scope="row">${esc(p.name)}</th>${p.tage.map((t, i) => {
+      const z = kalZelle(t), d = tage[i].d;
+      const tip = `${esc(p.name)}, ${WT[tage[i].wt]} ${fd(d)}: ${z.fer ? FER_TEXT[z.fer] + (t.b ? ' (beantragt)' : '') : KAL_TEXT[t.a]}${ft[d] ? ' – ' + esc(ft[d]) : ''}`;
+      return `<td class="${z.cls}${d === heute ? ' heute' : ''}" title="${tip}"><span class="sr">${tip}</span></td>`;
+    }).join('')}</tr>`).join('');
+  const leg = (cls, txt) => `<span class="leg"><i class="kz ${cls}"></i>${txt}</span>`;
+  app.innerHTML = `<div class="kal-top"><h1>Kalender</h1><span class="sp"></span><button class="btn" id="k_neu">Absenz anfragen</button></div>
+   <div class="kal-nav"><button class="btn ghost sm" id="k_zur" aria-label="Vorheriger Monat">‹</button><b>${MONATE[m - 1]} ${j}</b><button class="btn ghost sm" id="k_vor" aria-label="Nächster Monat">›</button>${kalMonat !== heute.slice(0, 7) ? '<button class="btn ghost sm" id="k_heute">Heute</button>' : ''}</div>
+   ${daten.personen.length ? `<div class="kal-wrap"><table class="kal"><thead><tr><th scope="col">Mitarbeitende</th>${kopf}</tr></thead><tbody>${zeilen}</tbody></table></div>` : '<div class="empty">Keine Personen in diesem Monat.</div>'}
+   <div class="legende" aria-label="Legende">
+    ${leg('kz-arbeit', 'Arbeitstag')}${leg('kz-frei', 'frei laut Schichtplan')}${leg('kz-feiertag', 'Feiertag')}
+    ${leg('kz-arbeit kz-fe kz-ok', 'Ferien')}${leg('kz-arbeit kz-vf kz-ok', 'Ferien Vormittag')}${leg('kz-arbeit kz-nf kz-ok', 'Ferien Nachmittag')}
+    ${leg('kz-arbeit kz-fe kz-antrag', 'Ferien beantragt')}${leg('kz-aus', 'nicht angestellt')}
+   </div>
+   <p class="small">Ferien erscheinen nur an Arbeitstagen. Beantragte Ferien siehst du nur bei dir selbst und, als vorgesetzte Person, bei deinem Team.</p>
+   <dialog id="k_dlg" class="kal-dlg" aria-label="Absenz anfragen"><div id="k_box"></div></dialog>`;
+  const geh = delta => { const d = new Date(j, m - 1 + delta, 1); kalMonat = ds(d).slice(0, 7); kalenderView(); };
+  $('#k_zur').onclick = () => geh(-1);
+  $('#k_vor').onclick = () => geh(1);
+  if ($('#k_heute')) $('#k_heute').onclick = () => { kalMonat = heute.slice(0, 7); kalenderView(); };
+  const wrap = $('.kal-wrap'), th = wrap?.querySelector('th.heute');
+  if (th && th.offsetLeft + th.offsetWidth > wrap.clientWidth) wrap.scrollLeft = th.offsetLeft - wrap.clientWidth / 2; // heute nur bei Bedarf in die Mitte holen
+  const dlg = $('#k_dlg');
+  $('#k_neu').onclick = () => {
+    antragForm($('#k_box'), me, konto, gesendet => { dlg.close(); if (gesendet) { offenZaehlen(); kalenderView(); } });
+    $('#k_box .card').style.margin = '0';
+    dlg.showModal(); $('#a_von').focus();
+  };
+  dlg.addEventListener('close', () => { $('#k_box').innerHTML = ''; });
 }
 
 /* ---------- app-room: genehmigte Ferien in den Abwesenheitskalender übertragen ---------- */
