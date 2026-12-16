@@ -95,7 +95,7 @@ async function start(session) {
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
-  nav.innerHTML = `<a href="#/">Übersicht</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a>' : ''}`;
+  nav.innerHTML = `<a href="#/">Übersicht</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
   route();
   offenZaehlen();
 }
@@ -105,6 +105,10 @@ async function offenZaehlen() {
   if (!isAdmin()) q = q.neq('person_id', me.id);
   const { count } = await q;
   const el = $('#offen'); if (el) { el.hidden = !count; el.textContent = count || ''; }
+  if (isAdmin()) {
+    const { count: n } = await sb.from('approom_auftraege').select('id', { count: 'exact', head: true }).eq('status', 'offen');
+    const e2 = $('#ar_offen'); if (e2) { e2.hidden = !n; e2.textContent = n || ''; }
+  }
 }
 $('#logout').onclick = async () => { await sb.auth.signOut(); location.hash = ''; };
 
@@ -117,6 +121,7 @@ async function route() {
     if (h === '/team' && isChef()) return await teamView();
     if (h === '/ferien' && isChef()) return await genehmigenView();
     if (h === '/admin' && isAdmin()) return await adminView();
+    if (h === '/approom' && isAdmin()) return await approomView();
     if (h === '/admin/neu' && isAdmin()) return await personView(null);
     const m = h.match(/^\/person\/([0-9a-f-]{36})$/);
     if (m && isChef()) return await personView(m[1]);
@@ -160,7 +165,7 @@ function planTabelle(akt) {
 /* ---------- Ferien ---------- */
 const STATUS = { beantragt: ['beantragt', 'y'], genehmigt: ['genehmigt', 'ok'], abgelehnt: ['abgelehnt', 'bad'], zurueckgezogen: ['zurückgezogen', ''], storniert: ['storniert', 'bad'] };
 const tg = v => { const n = Number(v); return (Number.isInteger(n) ? String(n) : n.toFixed(1)) + (n === 1 ? ' Tag' : ' Tage'); };
-const zeitraum = a => a.von === a.bis ? fd(a.von) + (a.halb_start || a.halb_ende ? ' (halber Tag)' : '') : `${fd(a.von)}${a.halb_start ? ' (½)' : ''} – ${fd(a.bis)}${a.halb_ende ? ' (½)' : ''}`;
+const zeitraum = a => a.von === a.bis ? fd(a.von) + (a.halb_start || a.halb_ende ? (a.halbtag === 'vormittag' ? ' (Vormittag frei)' : a.halbtag === 'nachmittag' ? ' (Nachmittag frei)' : ' (halber Tag)') : '') : `${fd(a.von)}${a.halb_start ? ' (½)' : ''} – ${fd(a.bis)}${a.halb_ende ? ' (½)' : ''}`;
 function sperreBetroffen(von, bis) {
   for (let y = +von.slice(0, 4); y <= +bis.slice(0, 4); y++) if (von <= `${y}-${EIN.sperre_bis}` && bis >= `${y}-${EIN.sperre_von}`) return true;
   return false;
@@ -198,7 +203,8 @@ function antragForm(box, person, konto) {
      <div class="field"><label for="a_von">Von</label><input type="date" id="a_von" required></div>
      <div class="field"><label for="a_bis">Bis</label><input type="date" id="a_bis" required></div>
     </div>
-    <div class="field"><label><input type="checkbox" id="a_hs"> <span id="hs_l">Erster Tag nur halb</span></label><label id="he_w"><input type="checkbox" id="a_he"> Letzter Tag nur halb</label></div>
+    <div class="field"><label><input type="checkbox" id="a_hs"> <span id="hs_l">Erster Tag nur halb</span></label><label id="he_w"><input type="checkbox" id="a_he"> Letzter Tag nur halb</label>
+     <div id="ht_w" hidden style="margin-top:6px"><label><input type="radio" name="a_ht" value="vormittag"> Vormittag frei</label> <label><input type="radio" name="a_ht" value="nachmittag"> Nachmittag frei</label></div></div>
     <div class="field"><label for="a_bem">Bemerkung (freiwillig)</label><textarea id="a_bem" maxlength="1000" style="min-height:60px"></textarea></div>
     <div class="note" id="a_info" hidden></div>
     <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Antrag senden</button><button class="btn ghost" type="button" id="a_abbr">Abbrechen</button></div>
@@ -209,6 +215,7 @@ function antragForm(box, person, konto) {
     if (ev?.target?.id === 'a_von' && v() && (!b() || b() < v())) $('#a_bis').value = v();
     const ein = v() && b() && v() === b();
     $('#he_w').hidden = !!ein; $('#hs_l').textContent = ein ? 'Nur ein halber Tag' : 'Erster Tag nur halb';
+    $('#ht_w').hidden = !(ein && $('#a_hs').checked);
     const info = $('#a_info');
     if (!v() || !b() || b() < v()) { info.hidden = true; return; }
     const my = ++seq;
@@ -231,8 +238,10 @@ function antragForm(box, person, konto) {
     e.preventDefault(); $('#aerr').textContent = '';
     if (b() < v()) { $('#aerr').textContent = 'Das Enddatum liegt vor dem Startdatum.'; return; }
     const ein = v() === b();
+    const ht = document.querySelector('input[name="a_ht"]:checked')?.value || null;
+    if (ein && $('#a_hs').checked && !ht) { $('#aerr').textContent = 'Bitte wähle, ob du am Vormittag oder am Nachmittag frei nimmst.'; return; }
     try {
-      must(await sb.from('ferien_antraege').insert({ person_id: person.id, von: v(), bis: b(), halb_start: $('#a_hs').checked, halb_ende: ein ? $('#a_hs').checked : $('#a_he').checked, bemerkung: $('#a_bem').value.trim() || null }));
+      must(await sb.from('ferien_antraege').insert({ person_id: person.id, von: v(), bis: b(), halb_start: $('#a_hs').checked, halb_ende: ein ? $('#a_hs').checked : $('#a_he').checked, halbtag: ein && $('#a_hs').checked ? ht : null, bemerkung: $('#a_bem').value.trim() || null }));
       toast('Antrag gesendet'); route();
     } catch (er) { $('#aerr').textContent = fehler(er); }
   };
@@ -318,6 +327,44 @@ async function adminView() {
   };
 }
 
+/* ---------- app-room: genehmigte Ferien in den Abwesenheitskalender übertragen ---------- */
+const AR_ART = { FE: 'Ferien', VF: 'Vormittag Frei', NF: 'Nachmittag Frei', FR: 'Frei (Terminserie, wöchentlich)' };
+const AR_AKTION = { eintragen: 'Ferien eintragen', loeschen: 'Ferien löschen', wochenplan: 'Freie Tage (Wochenplan) anpassen' };
+async function approomView() {
+  const [offen, fertig] = await Promise.all([
+    sb.from('approom_liste').select('*').eq('status', 'offen').order('erstellt').then(must),
+    sb.from('approom_liste').select('*').neq('status', 'offen').order('erledigt_am', { ascending: false }).limit(20).then(must),
+  ]);
+  const eintr = o => o.aktion === 'wochenplan'
+    ? (o.eintraege.length ? `<table class="tbl"><thead><tr><th>Art</th><th>Freie Wochentage</th><th>Von</th><th>Bis</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>FR – ${AR_ART.FR}</td><td>${e.wochentage.length ? e.wochentage.join(', ') : 'keine'}</td><td>${fd(e.von)}</td><td>${e.bis ? fd(e.bis) : 'offen'}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Kein Wochenplan mehr: bestehende Frei-Serien ab heute beenden.</p>')
+    : `<table class="tbl"><thead><tr><th>Art</th><th>Von</th><th>Bis</th><th class="num">Stunden</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>${e.art} – ${AR_ART[e.art]}</td><td>${fd(e.von)}</td><td>${fd(e.bis)}</td><td class="num">${e.stunden ?? ''}</td></tr>`).join('')}</tbody></table>`;
+  const karte = o => `<div class="card" style="margin-bottom:16px" data-ar="${o.id}">
+    <h3>${AR_AKTION[o.aktion]}: ${esc(o.vorname + ' ' + o.nachname)} ${o.approom_nr ? `<span class="small">(app-room-Nr. ${o.approom_nr})</span>` : '<span class="chip bad">app-room-Nr. fehlt</span>'}</h3>
+    <p class="small">${o.aktion === 'wochenplan' ? `Wochenplan geändert ab ${fd(o.ab)}. In app-room sollen ab heute genau diese Frei-Serien bestehen` : `Antrag ${zeitraum(o)}`} · auf der Liste seit ${fd(o.erstellt)}${o.aktion === 'loeschen' && o.eingetragen_ids ? ` · in app-room eingetragen als Nr. ${esc(o.eingetragen_ids)}` : ''}</p>
+    ${eintr(o)}
+    <div class="fgrid" style="margin-top:10px">
+     <div class="field"><label for="ids_${o.id}">Nummern der Einträge in app-room (abs_id)</label><input type="text" id="ids_${o.id}" maxlength="500" value="${esc(o.approom_ids || '')}"></div>
+     <div class="field"><label for="no_${o.id}">Notiz, z. B. gefundene Abweichungen</label><textarea id="no_${o.id}" maxlength="4000" style="min-height:60px">${esc(o.notiz || '')}</textarea></div>
+    </div>
+    <div class="btns"><button class="btn" data-fertig="erledigt">Erledigt</button><button class="btn ghost" data-fertig="problem">Problem melden</button></div></div>`;
+  const jahr = new Date().getFullYear();
+  const soll = Object.fromEntries(await Promise.all([...new Set(offen.map(o => o.person_id))].map(async pid => [pid, must(await sb.rpc('approom_soll', { p: pid, j: jahr }))])));
+  const daten = { heute: today(), jahr, auftraege: offen.map(o => ({ auftrag: o.id, aktion: o.aktion, person: o.vorname + ' ' + o.nachname, approom_nr: o.approom_nr, ab: o.ab, eintraege: o.eintraege, eingetragen_ids: o.eingetragen_ids, soll_im_jahr: soll[o.person_id] })) };
+  app.innerHTML = `<h1>app-room</h1><p class="sub">Genehmigte oder stornierte Ferien und geänderte Wochenpläne, die noch im Abwesenheitskalender von app-room nachzutragen sind. Halbe Tage immer mit 4 Stunden, freie Tage als wöchentliche Terminserie «Frei».</p>
+   ${offen.length ? offen.map(karte).join('') : '<div class="empty">Nichts offen.</div>'}
+   <script type="application/json" id="approom-daten">${JSON.stringify(daten).replace(/</g, '\\u003c')}</script>
+   <h2>Zuletzt erledigt</h2>
+   ${fertig.length ? `<table class="tbl"><thead><tr><th>Person</th><th>Was</th><th>Aktion</th><th>Status</th><th>Notiz</th></tr></thead><tbody>${fertig.map(o => `<tr><td>${esc(o.vorname + ' ' + o.nachname)}</td><td>${o.aktion === 'wochenplan' ? 'Wochenplan ab ' + fd(o.ab) : zeitraum(o)}</td><td>${{ eintragen: 'eingetragen', loeschen: 'gelöscht', wochenplan: 'Serien angepasst' }[o.aktion]}${o.approom_ids ? `<div class="small">Nr. ${esc(o.approom_ids)}</div>` : ''}</td><td><span class="chip ${o.status === 'erledigt' ? 'ok' : 'bad'}">${o.status}</span><div class="small">${fd(o.erledigt_am)}</div></td><td class="small">${esc(o.notiz || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch nichts.</p>'}
+   <div class="err" id="arerr" role="alert"></div>`;
+  document.querySelectorAll('[data-ar] [data-fertig]').forEach(b => b.onclick = async () => {
+    const id = b.closest('[data-ar]').dataset.ar;
+    try {
+      must(await sb.from('approom_auftraege').update({ status: b.dataset.fertig, approom_ids: $('#ids_' + id).value.trim() || null, notiz: $('#no_' + id).value.trim() || null }).eq('id', id));
+      toast(b.dataset.fertig === 'erledigt' ? 'Abgehakt' : 'Als Problem markiert'); offenZaehlen(); approomView();
+    } catch (er) { $('#arerr').textContent = fehler(er); }
+  });
+}
+
 /* ---------- Person bearbeiten + Wochenmuster ---------- */
 async function personView(id) {
   const p = id ? must(await sb.from('personen').select('*').eq('id', id).single()) : { vorname: '', nachname: '', email: '', rolle: 'mitarbeitend', pensum: 100 };
@@ -346,6 +393,7 @@ async function personView(id) {
      <div class="field"><label for="p_ei">Eintritt</label><input type="date" id="p_ei" value="${esc(p.eintritt || '')}" ${ro}></div>
      <div class="field"><label for="p_au">Austritt</label><input type="date" id="p_au" value="${esc(p.austritt || '')}" ${ro}></div>
      <div class="field"><label for="p_fa">Ferientage pro Jahr (leer = ${n1(Number(EIN.ferientage_vollzeit))} × Pensum)</label><input type="number" id="p_fa" min="0" max="60" step="0.5" value="${esc(p.ferien_anspruch ?? '')}" ${ro}></div>
+     <div class="field"><label for="p_ar">Nummer in app-room (leer = Zuordnung über den Namen)</label><input type="number" id="p_ar" min="1" step="1" value="${esc(p.approom_nr ?? '')}" ${ro}></div>
     </div>
     ${isAdmin() ? `<div class="btns"><button class="btn" type="submit">${id ? 'Speichern' : 'Person anlegen'}</button>${id && p.user_id !== me.user_id ? '<button class="btn ghost" type="button" id="del">Person löschen</button>' : ''}</div>` : ''}
     <div class="err" id="perr" role="alert"></div>
@@ -393,7 +441,7 @@ async function personView(id) {
       e.preventDefault(); $('#perr').textContent = '';
       const rec = { vorname: $('#p_vn').value.trim(), nachname: $('#p_nn').value.trim(), email: $('#p_em').value.trim().toLowerCase(), rolle: $('#p_ro').value,
         vorgesetzt_id: $('#p_vg').value || null, pensum: +$('#p_pe').value, eintritt: $('#p_ei').value || null, austritt: $('#p_au').value || null,
-        ferien_anspruch: $('#p_fa').value === '' ? null : +$('#p_fa').value };
+        ferien_anspruch: $('#p_fa').value === '' ? null : +$('#p_fa').value, approom_nr: $('#p_ar').value === '' ? null : +$('#p_ar').value };
       try {
         const saved = must(id ? await sb.from('personen').update(rec).eq('id', id).select().single() : await sb.from('personen').insert(rec).select().single());
         if (saved.id === me.id) me = saved;

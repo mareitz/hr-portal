@@ -109,11 +109,26 @@ So funktioniert es:
 - **Wer genehmigt:** die vorgesetzte Person. Hat jemand keine vorgesetzte Person, gehen die Anträge an die Admins.
 - **Änderungen am Antrag:** Er ist danach nicht mehr änderbar. Offene Anträge zieht die Person selbst zurück. Genehmigte Ferien kann nur die vorgesetzte Person oder der Admin stornieren.
 
+## 5. Übertrag in app-room (Abwesenheitskalender)
+
+app-room hat keine Schnittstelle. Eingetragen wird deshalb über den Browser, durch eine geplante Aufgabe in der Claude-App.
+
+1. **SQL Editor:** `supabase/portal-approom.sql` ausführen (nach `portal-ferien.sql`).
+2. **Nummer in app-room:** bei jeder Person unter Admin → Person eintragen. Das ist die interne Nummer (usr_id) aus dem Abwesenheitskalender. Leer = die Aufgabe sucht die Person über den Namen und schreibt die gefundene Nummer in die Notiz.
+3. **Anmeldung:** Im Browser-Fenster der Claude-App müssen das Portal (als Admin) und app-room angemeldet sein. Ist eine Anmeldung abgelaufen, bricht die Aufgabe ab und meldet es. Die Punkte bleiben offen und werden beim nächsten Lauf erledigt.
+
+Was auf die Liste kommt (Portal → app-room):
+- **Ferien genehmigt:** eintragen. Ganze Tage als «Ferien» (FE) von–bis. Erster Tag halb = «Nachmittag Frei» (NF), letzter Tag halb = «Vormittag Frei» (VF), beides mit **4 Stunden**, sonst stimmt das Auftragsbuch nicht. Ein einzelner halber Tag: Die Person wählt im Antrag Vormittag oder Nachmittag.
+- **Ferien storniert:** in app-room löschen. War noch nichts eingetragen, verschwindet der Punkt einfach.
+- **Wochenplan gespeichert oder gelöscht:** Die freien Tage (Mo–Sa ohne Arbeitszeit) als wöchentliche **Terminserie «Frei»** anpassen, eine Serie pro Version des Wochenplans. app-room verlangt ein Enddatum: bis zum Tag vor der nächsten Version, sonst bis 31.12.2030.
+
+Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre Frei-Serien mit app-room. Abweichungen schreibt sie in die Notiz des Punkts, korrigiert aber nichts selbst. Andere Abwesenheiten (Krank, Berufsschule, ÜK, Feiertage) bleiben unberührt.
+
 ## Rollen
 
 | Rolle | Darf |
 |---|---|
-| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen |
+| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Liste «app-room» |
 | Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren |
 | Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto (später: Zeit erfassen) |
 
