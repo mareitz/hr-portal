@@ -153,13 +153,30 @@ Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«
 
 Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender** (ein Hinweis oben führt hin, die Zahl steht beim Menüpunkt). Alte Links auf `#/ferien` öffnen ebenfalls diese Seite.
 
+## 10. Zeiten (Über- und Minusstunden)
+
+1. **SQL Editor:** `supabase/portal-zeiten.sql` ausführen (nach `portal-regeln.sql`).
+2. **Admin → Einstellungen:** «Stundensaldo zählt ab» setzen (Standard 1.1.2027). Bisherige Saldi pro Person unter Admin → Person → **«Stunden-Korrektur oder Übertrag erfassen»** eintragen.
+3. **Team → Aufgaben und Projekte:** Die vorgesetzte Person legt die Aufgaben für ihr Team fest. Aufgaben mit Stunden lassen sich nur archivieren, nicht löschen.
+
+**So rechnet das Portal**
+- **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferientage senken es ebenfalls (halber Tag = halb). Daraus ergeben sich Monats- und Jahressoll.
+- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan und Regeln (Feiertage und Ferien = 0). Nur Abweichungen werden eingetragen.
+- **Saldo:** Gearbeitet − Soll ab dem Startdatum, plus Korrekturen.
+
+**Ablauf pro Monat**
+- Mitarbeitende tragen unter **Zeiten** Abweichungen ein und ordnen Stunden freiwillig Aufgaben zu (der Rest zählt als «Allgemein»).
+- Ab dem letzten Werktag des Monats bestätigen sie den Monat. Danach sind die Zeiten gesperrt; solange nicht genehmigt, können sie die Bestätigung zurücknehmen.
+- Die vorgesetzte Person genehmigt unten auf der Seite **Zeiten** oder weist mit Begründung zurück. Die Zahl wartender Monate steht beim Menüpunkt.
+- Genehmigte Monate sind festgeschrieben (spätere Änderungen am Wochenplan ändern sie nicht mehr). Nur der Admin kann sie wieder öffnen.
+
 ## Rollen
 
 | Rolle | Darf |
 |---|---|
 | Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Liste «app-room» |
-| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren |
-| Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto (später: Zeit erfassen) |
+| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren, Aufgaben festlegen, Zeiten des Teams genehmigen |
+| Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto, Zeiten erfassen und Monat bestätigen |
 
 ## Datenschutz
 

@@ -60,3 +60,25 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 .dlg .card{margin:0}
 .dlg fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
 .dlg legend{font-weight:700;padding:0;margin-bottom:6px;font-size:14px}
+/* Zeiten */
+.zw{margin:0 0 14px;padding:12px}
+.zt-wrap{overflow-x:auto}
+.zt{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.zt th,.zt td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.zt thead th{font-size:13px;font-weight:700;line-height:1.15}
+.zt thead th span{display:block;font-size:11px;font-weight:600;color:var(--mute)}
+.zt thead th.fremd{color:var(--mute);font-weight:500}
+.zt thead th.heute,.zt td.heute{background:color-mix(in srgb,var(--emp) 9%,transparent)}
+.zt th[scope=row]{text-align:left;font-weight:600;min-width:8.5em;white-space:normal}
+.zt td.leer{background:var(--soft)}
+.zt td.aus{opacity:.45}
+.zt tr.pl td,.zt tr.df td,.zt tr.rest td{color:var(--mute)}
+.zt tr.gw td{font-weight:700}
+.zt .num{text-align:right;padding-left:10px}
+.zt input.hh{width:4.4em;min-height:34px;padding:4px 4px;text-align:center;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.zt input.hh.std{color:var(--mute);font-style:italic;font-weight:500}
+.zt tr.au input.hh{font-weight:500}
+.zw-fuss{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.zw-fuss .sp{flex:1}
+.zw-fuss select{width:auto;min-height:36px;font-size:14px;padding:4px 8px}
+.zw-fuss .err{margin:0}

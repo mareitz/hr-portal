@@ -30,6 +30,8 @@ function fehler(e) {
   if (/expired|invalid/i.test(m) && /token|otp/i.test(m)) return 'Der Code ist abgelaufen oder falsch. Fordere einen neuen an.';
   if (/personen_email_key|duplicate key.*email/i.test(m)) return 'Diese E-Mail-Adresse ist bereits erfasst.';
   if (/ferien_korrekturen_tage_check/.test(m)) return 'Die Anzahl Tage darf nicht 0 sein.';
+  if (/zeit_korrekturen_stunden_check/.test(m)) return 'Die Anzahl Stunden darf nicht 0 sein.';
+  if (/zeit_aufgaben_aufgabe_id_fkey|foreign key/i.test(m)) return 'Auf diese Aufgabe wurden schon Stunden gebucht. Archiviere sie stattdessen.';
   if (/check constraint/i.test(m)) return 'Bitte prüfe die Eingaben (z. B. Zeiten, Pensum oder Daten).';
   if (/row-level security/i.test(m)) return 'Dafür fehlt dir die Berechtigung.';
   return m || 'Unbekannter Fehler';
@@ -95,7 +97,7 @@ async function start(session) {
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
-  nav.innerHTML = `<a href="#/">Übersicht</a><a href="#/kalender">Kalender${isChef() ? ' <span class="chip" id="offen" hidden></span>' : ''}</a>${isChef() ? '<a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
+  nav.innerHTML = `<a href="#/">Übersicht</a><a href="#/zeiten">Zeiten${isChef() ? ' <span class="chip" id="z_offen" hidden></span>' : ''}</a><a href="#/kalender">Kalender${isChef() ? ' <span class="chip" id="offen" hidden></span>' : ''}</a>${isChef() ? '<a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
   route();
   offenZaehlen();
 }
@@ -105,6 +107,8 @@ async function offenZaehlen() {
   if (!isAdmin()) q = q.neq('person_id', me.id);
   const { count } = await q;
   const el = $('#offen'); if (el) { el.hidden = !count; el.textContent = count || ''; }
+  const { count: zc } = await sb.from('zeit_monate').select('person_id', { count: 'exact', head: true }).eq('status', 'bestaetigt').neq('person_id', me.id);
+  const ez = $('#z_offen'); if (ez) { ez.hidden = !zc; ez.textContent = zc || ''; }
   if (isAdmin()) {
     const { count: n } = await sb.from('approom_auftraege').select('id', { count: 'exact', head: true }).eq('status', 'offen');
     const e2 = $('#ar_offen'); if (e2) { e2.hidden = !n; e2.textContent = n || ''; }
@@ -116,9 +120,12 @@ async function route() {
   if (!me) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const h = location.hash.replace(/^#/, '') || '/';
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team')) || (h === '/ferien' && a.getAttribute('href') === '#/kalender')));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team')) || (h === '/ferien' && a.getAttribute('href') === '#/kalender') || (h.startsWith('/zeiten/') && a.getAttribute('href') === '#/zeiten')));
   app.innerHTML = '<p class="small">Wird geladen …</p>';
   try {
+    if (h === '/zeiten') return await zeitenView(me.id);
+    const zm = h.match(/^\/zeiten\/([0-9a-f-]{36})$/);
+    if (zm && isChef()) return await zeitenView(zm[1]);
     if (h === '/kalender') return await kalenderView();
     if (h === '/ferien') return await kalenderView(true); // alte Links aus Mails
     if (h === '/team' && isChef()) return await teamView();
@@ -135,18 +142,20 @@ addEventListener('hashchange', route);
 /* ---------- Übersicht (eigene Daten) ---------- */
 async function homeView() {
   const jahr = new Date().getFullYear();
-  const [wm, regeln, chef, fei, konto, antr] = await Promise.all([
+  const [wm, regeln, chef, fei, konto, antr, saldo] = await Promise.all([
     sb.from('wochenmuster').select('*').eq('person_id', me.id).then(must),
     sb.from('wochenplan_regeln').select('*').eq('person_id', me.id).order('erstellt').then(must),
     me.vorgesetzt_id ? sb.from('personen').select('vorname,nachname,email').eq('id', me.vorgesetzt_id).maybeSingle().then(must) : null,
     sb.rpc('feiertage', { j: jahr }).then(must),
     sb.rpc('ferien_konto', { p: me.id, j: jahr }).then(must),
     sb.from('ferien_antraege').select('*').eq('person_id', me.id).gte('bis', (jahr - 1) + '-01-01').order('von', { ascending: false }).then(must),
+    sb.rpc('zeit_saldo', { p: me.id, bis: today() }).then(must),
   ]);
   const akt = musterAm(wm);
   const ist = akt ? akt.tage.reduce((a, r) => a + stunden(r), 0) : 0;
   const kommende = fei.filter(f => f.datum >= today());
   app.innerHTML = `<h1>Hallo ${esc(me.vorname)}</h1><p class="sub">${esc(ROLLEN[me.rolle])} · Pensum ${n1(me.pensum)} %${chef ? ' · vorgesetzt: ' + esc(name(chef)) : ''}</p>
+   <p>Stundensaldo bis heute: <b class="${vz(Number(saldo || 0))}">${hmV(Number(saldo || 0))} h</b> · <a href="#/zeiten">Zeiten erfassen</a></p>
    <h2 style="margin-top:8px">Ferien ${jahr}</h2>
    ${kontoHTML(konto)}
    <div class="btns" style="margin:16px 0 8px"><button class="btn" id="neu">Ferien beantragen</button></div>
@@ -327,8 +336,10 @@ function rowLinks() { document.querySelectorAll('tr.rowlink').forEach(tr => tr.o
 
 async function teamView() {
   const rows = await personenListe(true);
-  app.innerHTML = `<h1>Dein Team</h1><p class="sub">Personen, für die du als vorgesetzte Person eingetragen bist. Klicke auf eine Person, um ihren Wochenplan anzupassen.</p>${listeHTML(rows, false)}`;
+  app.innerHTML = `<h1>Dein Team</h1><p class="sub">Personen, für die du als vorgesetzte Person eingetragen bist. Klicke auf eine Person, um ihren Wochenplan anzupassen. Die Zeiten des Teams genehmigst du unter <a href="#/zeiten">Zeiten</a>.</p>${listeHTML(rows, false)}
+   <section id="t_auf" style="margin-top:28px"></section>`;
   rowLinks();
+  await aufgabenAbschnitt($('#t_auf'), me.id);
 }
 
 async function adminView() {
@@ -339,11 +350,12 @@ async function adminView() {
    <form id="ef" class="form"><div class="fgrid">
     <div class="field"><label for="e_vz">Wochenstunden bei 100 %</label><input type="number" id="e_vz" step="0.5" min="1" max="60" value="${esc(EIN.vollzeit_stunden)}" required></div>
     <div class="field"><label for="e_ft">Ferientage pro Jahr bei 100 %</label><input type="number" id="e_ft" step="0.5" min="0" max="60" value="${esc(EIN.ferientage_vollzeit)}" required></div>
+    <div class="field"><label for="e_zs">Stundensaldo zählt ab</label><input type="date" id="e_zs" value="${esc(EIN.zeit_start || '')}" required></div>
    </div><button class="btn ghost" type="submit">Einstellungen speichern</button><div class="err" id="eerr" role="alert"></div></form>`;
   rowLinks();
   $('#ef').onsubmit = async e => {
     e.preventDefault();
-    try { EIN = must(await sb.from('einstellungen').update({ vollzeit_stunden: +$('#e_vz').value, ferientage_vollzeit: +$('#e_ft').value }).eq('id', 1).select().single()); toast('Gespeichert'); adminView(); }
+    try { EIN = must(await sb.from('einstellungen').update({ vollzeit_stunden: +$('#e_vz').value, ferientage_vollzeit: +$('#e_ft').value, zeit_start: $('#e_zs').value }).eq('id', 1).select().single()); toast('Gespeichert'); adminView(); }
     catch (er) { $('#eerr').textContent = fehler(er); }
   };
 }
@@ -401,6 +413,260 @@ async function kalenderView(zuGenehmigen) {
     const zu = $('#k_zu_gen'); if (zu) zu.onclick = e => { e.preventDefault(); $('#genehmigen').scrollIntoView({ behavior: 'smooth' }); };
     if (zuGenehmigen === true) $('#genehmigen')?.scrollIntoView();
   }
+}
+
+/* ---------- Zeiten: Über- und Minusstunden, Aufgaben, Monatsfreigabe ---------- */
+let zeitMonat = null; // 'JJJJ-MM'
+const parseH = v => { const s = String(v ?? '').trim().replace(',', '.'); if (s === '') return null; const m = s.match(/^(\d{1,2}):([0-5]\d)$/); if (m) return +m[1] + +m[2] / 60; return /^\d{1,2}(\.\d+)?$/.test(s) ? +s : NaN; };
+const hmA = h => hm(Math.abs(h));
+const hmV = h => (h > 0.004 ? '+' : h < -0.004 ? '−' : '±') + hmA(h); // mit Vorzeichen
+const vz = h => h > 0.004 ? 'okc' : h < -0.004 ? 'warn' : '';
+const ZSTATUS = { offen: ['offen', ''], bestaetigt: ['bestätigt', 'y'], genehmigt: ['genehmigt', 'ok'], zurueckgewiesen: ['zurückgewiesen', 'bad'] };
+const planEff = t => !t.angestellt || t.feiertag ? 0 : Number(t.plan) * (1 - Math.min(Number(t.ferien), 1));
+function planText(t) {
+  if (!t.angestellt) return '<span class="small">–</span>';
+  if (t.feiertag) return `<span class="small" title="${esc(t.feiertag)}">Feiertag</span>`;
+  if (Number(t.ferien) >= 1) return '<span class="small">Ferien</span>';
+  const pe = planEff(t);
+  return (Number(t.ferien) > 0 ? '<span class="small">½ Ferien</span> ' : '') + (pe > 0 ? hm(pe) : '<span class="small">frei</span>');
+}
+
+async function zeitenView(pid) {
+  if (!zeitMonat) zeitMonat = today().slice(0, 7);
+  const [j, m] = zeitMonat.split('-').map(Number);
+  const fremd = pid !== me.id;
+  const [z, team] = await Promise.all([
+    sb.rpc('zeit_monat', { p: pid, j, m }).then(must),
+    !fremd && isChef() ? sb.rpc('zeit_team', { j, m }).then(must) : null,
+  ]);
+  const heute = today(), mon = String(m).padStart(2, '0');
+  const T = Object.fromEntries(z.tage.map(t => [t.tag, t]));
+  const buch = {}; z.buchungen.forEach(b => { (buch[b.tag] ||= {})[b.aufgabe_id] = Number(b.stunden); });
+  const AUF = Object.fromEntries(z.aufgaben.map(a => [a.id, a]));
+  const darf = z.darf_bearbeiten;
+  // Wochen (Mo–So), die den Monat berühren
+  const erster = pd(z.tage[0].tag), wochen = [];
+  const s0 = new Date(erster); s0.setDate(s0.getDate() - (s0.getDay() + 6) % 7);
+  for (const d = new Date(s0); d <= pd(z.tage[z.tage.length - 1].tag); d.setDate(d.getDate() + 7))
+    wochen.push(Array.from({ length: 7 }, (_, i) => ds(new Date(d.getFullYear(), d.getMonth(), d.getDate() + i))));
+  const zusatz = wochen.map(() => new Set()); // im Dialog hinzugefügte Aufgaben-Zeilen
+  const imMonat = d => d.slice(0, 7) === zeitMonat;
+  const offenBar = d => darf && imMonat(d) && T[d]?.zaehlt;
+
+  const wocheHTML = (w, wi) => {
+    const tageW = w.filter(d => imMonat(d));
+    const aufIds = [...new Set([...tageW.flatMap(d => Object.keys(buch[d] || {})), ...zusatz[wi]])].filter(id => AUF[id]);
+    const zelle = (d, inhalt) => imMonat(d) ? `<td class="${T[d].zaehlt ? '' : 'aus'}${d === heute ? ' heute' : ''}">${inhalt}</td>` : '<td class="leer"></td>';
+    const inp = (d, k, wert, extra = '') => offenBar(d)
+      ? `<input class="hh${extra}" inputmode="decimal" data-t="${d}" data-k="${k}" value="${wert}" aria-label="${k === 'ist' ? 'Gearbeitet' : esc(AUF[k]?.name)} am ${fd(d)}">`
+      : `<span class="hv">${wert || ''}</span>`;
+    return `<div class="card zw" data-w="${wi}"><div class="zt-wrap"><table class="zt"><thead><tr><th scope="col"><span class="small">Woche ${fd(w[0]).slice(0, 6)}–${fd(w[6]).slice(0, 6)}</span></th>
+      ${w.map(d => { const wt = (pd(d).getDay() + 6) % 7; return `<th scope="col" class="${wt >= 5 ? 'we' : ''}${d === heute ? ' heute' : ''}${imMonat(d) ? '' : ' fremd'}">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][wt]}<span>${d.slice(8)}.${d.slice(5, 7)}.</span></th>`; }).join('')}
+      <th scope="col" class="num">Woche</th></tr></thead><tbody>
+      <tr class="pl"><th scope="row">Plan</th>${w.map(d => zelle(d, planText(T[d] || {}))).join('')}<td class="num s-plan"></td></tr>
+      <tr class="gw"><th scope="row">Gearbeitet</th>${w.map(d => zelle(d, T[d] ? inp(d, 'ist', T[d].angestellt && (T[d].erfasst || Number(T[d].ist) > 0) ? hm(Number(T[d].ist)) : '', T[d].erfasst ? '' : ' std') : '')).join('')}<td class="num s-ist"></td></tr>
+      <tr class="df"><th scope="row">± zum Plan</th>${w.map(d => zelle(d, '')).join('')}<td class="num s-df"></td></tr>
+      ${aufIds.map(id => `<tr class="au" data-a="${id}"><th scope="row">${esc(AUF[id].name)}${AUF[id].aktiv ? '' : ' <span class="small">(archiviert)</span>'}</th>${w.map(d => zelle(d, inp(d, id, buch[d]?.[id] ? hm(buch[d][id]) : ''))).join('')}<td class="num s-a"></td></tr>`).join('')}
+      ${z.aufgaben.length || aufIds.length ? `<tr class="rest"><th scope="row">Allgemein <span class="small">(Rest)</span></th>${w.map(d => zelle(d, '')).join('')}<td class="num s-rest"></td></tr>` : ''}
+      </tbody></table></div>
+      ${darf && tageW.some(d => T[d]?.zaehlt) ? `<div class="zw-fuss">${z.aufgaben.some(a => a.aktiv && !aufIds.includes(a.id)) ? `<select class="z-add" aria-label="Aufgabe hinzufügen"><option value="">+ Stunden einer Aufgabe zuordnen …</option>${z.aufgaben.filter(a => a.aktiv && !aufIds.includes(a.id)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}
+        <span class="sp"></span><span class="err z-err" role="alert"></span><button class="btn sm z-save" type="button" disabled>Speichern</button></div>` : ''}</div>`;
+  };
+
+  const st = ZSTATUS[z.status];
+  const diffM = Number(z.ist) - Number(z.soll);
+  const statusHTML = () => {
+    const teile = [];
+    if (z.status === 'offen') teile.push(`<span class="chip">offen</span> ${fremd ? '' : 'Die Stunden laut Wochenplan sind vorausgefüllt. Trage nur ein, wenn du mehr oder weniger gearbeitet hast.'}${z.darf_bestaetigen || fremd ? '' : ` Bestätigen ab ${fd(z.bestaetigen_ab)}.`}`);
+    if (z.status === 'zurueckgewiesen') teile.push(`<span class="chip bad">zurückgewiesen</span> von ${esc(z.entschieden_von || '–')}${z.kommentar ? `: «${esc(z.kommentar)}»` : ''}. Bitte korrigieren und neu bestätigen.`);
+    if (z.status === 'bestaetigt') teile.push(`<span class="chip y">bestätigt</span> am ${fd(z.bestaetigt_am)}, wartet auf die Genehmigung durch die vorgesetzte Person.`);
+    if (z.status === 'genehmigt') teile.push(`<span class="chip ok">genehmigt</span> von ${esc(z.entschieden_von || '–')} am ${fd(z.entschieden_am)}. Die Stunden sind festgeschrieben.`);
+    const kn = [];
+    if (z.darf_bestaetigen) kn.push(`<button class="btn" id="z_best">${fremd ? 'Für die Person bestätigen' : `${MONATE[m - 1]} bestätigen`}</button>`);
+    if (z.darf_zuruecknehmen) kn.push('<button class="btn ghost" id="z_zur">Bestätigung zurücknehmen</button>');
+    if (z.darf_genehmigen && (fremd || isAdmin())) kn.push('<button class="btn" id="z_gen">Genehmigen</button><button class="btn ghost" id="z_rw">Zurückweisen</button>');
+    if (z.darf_oeffnen) kn.push('<button class="btn ghost" id="z_oeff">Wieder öffnen</button>');
+    return `<div class="note" style="margin:0 0 14px">${teile.join(' ')}${kn.length ? `<div class="btns" style="margin-top:10px">${kn.join('')}</div>` : ''}</div>`;
+  };
+  const vergangen = zeitMonat < heute.slice(0, 7);
+  app.innerHTML = `${fremd ? `<p><a href="#/zeiten" class="small">← zurück zu meinen Zeiten</a></p>` : ''}
+   <div class="kal-top"><h1>Zeiten${fremd ? ' – ' + esc(z.person.name) : ''}</h1></div>
+   <div class="kal-nav"><button class="btn ghost sm" id="z_zurm" aria-label="Vorheriger Monat">‹</button><b>${MONATE[m - 1]} ${j}</b><button class="btn ghost sm" id="z_vorm" aria-label="Nächster Monat">›</button>${zeitMonat !== heute.slice(0, 7) ? '<button class="btn ghost sm" id="z_heute">Heute</button>' : ''}</div>
+   ${statusHTML()}
+   <div class="stats">
+    <div class="stat"><small>Soll ${MONATE[m - 1]}</small><b>${hm(Number(z.soll))} h</b></div>
+    <div class="stat"><small>Gearbeitet ${MONATE[m - 1]}${vergangen ? '' : ' (Rest laut Plan)'}</small><b>${hm(Number(z.ist))} h</b></div>
+    <div class="stat"><small>Differenz ${MONATE[m - 1]}</small><b class="${vz(diffM)}">${hmV(diffM)} h</b></div>
+    <div class="stat"><small>Saldo ${pd(heute) < pd(`${j}-${mon}-01`) ? 'heute' : vergangen ? 'Ende ' + MONATE[m - 1] : 'bis heute'}</small><b class="${vz(Number(z.saldo_heute))}">${hmV(Number(z.saldo_heute))} h</b></div>
+   </div>
+   <p class="small">Soll pro Werktag (Mo–Fr) ${hm(Number(z.tagessoll))} h bei ${n1(z.person.pensum)} %. Feiertage Mo–Fr und genehmigte Ferientage senken das Soll.
+    Jahressoll ${j}: <b>${hm(Number(z.jahr.soll))} h</b>${heute.slice(0, 4) == j ? ` · bis heute Soll ${hm(Number(z.jahr.soll_bis_heute))} h, gearbeitet ${hm(Number(z.jahr.ist_bis_heute))} h` : ''}.
+    ${z.beginn > `${j}-${mon}-01` ? `Die Zeiterfassung zählt ab ${fd(z.beginn)}.` : ''}</p>
+   <div id="z_wochen">${wochen.map(wocheHTML).join('')}</div>
+   ${darf ? '<p class="small">Eingabe als 8:30 oder 8,5. Feld «Gearbeitet» leeren = wieder laut Plan. Stunden auf Aufgaben sind freiwillig; der Rest zählt als «Allgemein».</p>' : ''}
+   ${team ? '<section id="z_team" style="margin-top:28px"></section>' : ''}`;
+
+  // Berechnete Zellen pro Woche
+  const rechne = card => {
+    const w = wochen[+card.dataset.w]; let sp = 0, si = 0, sa = {}, srest = 0, fehlerTag = null;
+    const zeile = cls => card.querySelector('tr.' + cls);
+    w.forEach((d, i) => {
+      if (!imMonat(d) || !T[d]) return;
+      const t = T[d], pe = planEff(t);
+      const gi = zeile('gw').children[i + 1].querySelector('input');
+      const ist = gi ? (gi.value.trim() === '' ? pe : parseH(gi.value)) : Number(t.ist);
+      let auf = 0;
+      card.querySelectorAll('tr.au').forEach(tr => { const el = tr.children[i + 1].querySelector('input,.hv'); const v = el?.tagName === 'INPUT' ? parseH(el.value) : parseH(el?.textContent); const h = Number.isNaN(v) ? NaN : v || 0; auf += h; sa[tr.dataset.a] = (sa[tr.dataset.a] || 0) + (h || 0); });
+      sp += pe; si += Number.isNaN(ist) ? 0 : ist;
+      const df = Number.isNaN(ist) ? null : ist - pe;
+      zeile('df').children[i + 1].innerHTML = !t.angestellt || df == null || Math.abs(df) < 0.004 ? '' : `<span class="${vz(df)}">${hmV(df)}</span>`;
+      const rest = zeile('rest')?.children[i + 1];
+      if (rest) { const r = Number.isNaN(ist) || Number.isNaN(auf) ? null : ist - auf; rest.innerHTML = r == null || !t.angestellt || (Math.abs(r) < 0.004 && !auf) ? '' : r < -0.004 ? `<span class="warn">${hmV(r)}</span>` : hm(r); if (r != null && r < -0.004) fehlerTag ||= d; if (r != null) srest += r; }
+      if (Number.isNaN(ist) || Number.isNaN(auf)) fehlerTag ||= d;
+    });
+    card.querySelector('.s-plan').textContent = hm(sp);
+    card.querySelector('.s-ist').innerHTML = `<b>${hm(si)}</b>`;
+    card.querySelector('.s-df').innerHTML = Math.abs(si - sp) < 0.004 ? '' : `<span class="${vz(si - sp)}">${hmV(si - sp)}</span>`;
+    card.querySelectorAll('tr.au').forEach(tr => tr.querySelector('.s-a').textContent = sa[tr.dataset.a] ? hm(sa[tr.dataset.a]) : '');
+    if (card.querySelector('.s-rest')) card.querySelector('.s-rest').textContent = hm(Math.max(0, srest));
+    return fehlerTag;
+  };
+  const geaendert = new Set();
+  const karten = () => [...document.querySelectorAll('.zw')];
+  const meldung = (card, f) => {
+    const gi = f && card.querySelector(`input[data-t="${f}"][data-k="ist"]`);
+    card.querySelector('.z-err').textContent = !f ? '' : `${WT[pd(f).getDay()]} ${fd(f)}: ${gi && Number.isNaN(parseH(gi.value)) || [...card.querySelectorAll(`input[data-t="${f}"]`)].some(i => Number.isNaN(parseH(i.value))) ? 'Eingabe nicht lesbar (z. B. 8:30 oder 8,5).' : 'Auf Aufgaben ist mehr verbucht als gearbeitet.'}`;
+  };
+  const binde = card => {
+    rechne(card);
+    if (!card.querySelector('.z-save')) return;
+    card.addEventListener('input', e => {
+      if (!e.target.matches('input.hh')) return;
+      e.target.classList.remove('std'); geaendert.add(e.target.dataset.t);
+      meldung(card, rechne(card));
+      card.querySelector('.z-save').disabled = false;
+    });
+    card.addEventListener('focusout', e => { // leeres «Gearbeitet» = wieder laut Plan; Eingaben einheitlich als h:mm zeigen
+      const el = e.target;
+      if (!el.matches('input.hh')) return;
+      if (el.dataset.k === 'ist' && el.value.trim() === '') { const pe = planEff(T[el.dataset.t]); el.value = pe > 0 ? hm(pe) : ''; el.classList.add('std'); }
+      else if (el.value.trim() !== '' && !Number.isNaN(parseH(el.value))) el.value = parseH(el.value) || el.dataset.k === 'ist' ? hm(parseH(el.value)) : '';
+      meldung(card, rechne(card));
+    });
+    const add = card.querySelector('.z-add');
+    if (add) add.onchange = () => { if (add.value) { zusatz[+card.dataset.w].add(add.value); neuZeichnen(card); } };
+    card.querySelector('.z-save').onclick = () => speichern(card);
+  };
+  const neuZeichnen = card => { // Woche neu aufbauen, bereits eingegebene Werte behalten
+    const werte = [...card.querySelectorAll('input.hh')].map(i => [i.dataset.t, i.dataset.k, i.value, i.classList.contains('std')]);
+    const offen = !card.querySelector('.z-save').disabled;
+    const wi = +card.dataset.w, tmp = document.createElement('div');
+    tmp.innerHTML = wocheHTML(wochen[wi], wi);
+    const neu = tmp.firstElementChild; card.replaceWith(neu);
+    werte.forEach(([t, k, v, s]) => { const i = neu.querySelector(`input[data-t="${t}"][data-k="${k}"]`); if (i) { i.value = v; i.classList.toggle('std', s); } });
+    neu.querySelector('.z-save').disabled = !offen;
+    binde(neu);
+    [...neu.querySelectorAll('tr.au')].pop()?.querySelector('input')?.focus();
+  };
+  const speichern = async card => {
+    const err = card.querySelector('.z-err'); err.textContent = '';
+    const w = wochen[+card.dataset.w];
+    const tage = w.filter(d => offenBar(d) && geaendert.has(d)).map(d => {
+      const gi = card.querySelector(`input[data-t="${d}"][data-k="ist"]`);
+      const ist = gi.classList.contains('std') ? null : parseH(gi.value);
+      const aufgaben = [...card.querySelectorAll(`input[data-t="${d}"]:not([data-k="ist"])`)].map(i => ({ id: i.dataset.k, stunden: parseH(i.value) || 0 })).filter(a => a.stunden > 0);
+      return { tag: d, stunden: ist, aufgaben };
+    });
+    if (tage.some(t => Number.isNaN(t.stunden) || t.aufgaben.some(a => Number.isNaN(a.stunden)))) return err.textContent = 'Bitte Stunden als 8:30 oder 8,5 eingeben.';
+    if (!tage.length) return;
+    try {
+      must(await sb.rpc('zeit_speichern', { p: pid, tage }));
+      toast('Gespeichert'); const y = scrollY; await zeitenView(pid); scrollTo(0, y);
+    } catch (e) { err.textContent = fehler(e); }
+  };
+  const ungespeichert = () => karten().some(c => c.querySelector('.z-save') && !c.querySelector('.z-save').disabled);
+  const geh = delta => { if (ungespeichert() && !confirm('Nicht gespeicherte Änderungen verwerfen?')) return; const d = new Date(j, m - 1 + delta, 1); zeitMonat = ds(d).slice(0, 7); zeitenView(pid); };
+  karten().forEach(binde);
+  $('#z_zurm').onclick = () => geh(-1);
+  $('#z_vorm').onclick = () => geh(1);
+  if ($('#z_heute')) $('#z_heute').onclick = () => { zeitMonat = heute.slice(0, 7); zeitenView(pid); };
+
+  const aktion = async (a, grund) => {
+    try { must(await sb.rpc('zeit_status', { p: pid, j, m, aktion: a, grund: grund || null })); toast({ bestaetigen: 'Bestätigt', zuruecknehmen: 'Zurückgenommen', genehmigen: 'Genehmigt', zurueckweisen: 'Zurückgewiesen', oeffnen: 'Wieder geöffnet' }[a]); offenZaehlen(); zeitenView(pid); }
+    catch (e) { toast(fehler(e)); }
+  };
+  if ($('#z_best')) $('#z_best').onclick = () => { if (ungespeichert()) return toast('Bitte zuerst speichern.'); if (confirm(`Zeiten für ${MONATE[m - 1]} ${j} bestätigen? Gearbeitet ${hm(Number(z.ist))} h, Soll ${hm(Number(z.soll))} h. Danach kannst du nichts mehr ändern, ausser du nimmst die Bestätigung zurück, solange sie nicht genehmigt ist.`)) aktion('bestaetigen'); };
+  if ($('#z_zur')) $('#z_zur').onclick = () => aktion('zuruecknehmen');
+  if ($('#z_gen')) $('#z_gen').onclick = () => { if (confirm(`Zeiten von ${z.person.name} für ${MONATE[m - 1]} ${j} genehmigen?`)) aktion('genehmigen'); };
+  if ($('#z_rw')) $('#z_rw').onclick = () => grundDialog(`Zeiten von ${z.person.name} zurückweisen`, 'Grund (geht an die Person)', true, g => aktion('zurueckweisen', g));
+  if ($('#z_oeff')) $('#z_oeff').onclick = () => grundDialog('Genehmigten Monat wieder öffnen', 'Grund (freiwillig)', false, g => aktion('oeffnen', g));
+
+  if (team) {
+    const offenTeam = team.filter(x => x.status === 'bestaetigt' && x.id !== me.id).length;
+    $('#z_team').innerHTML = `<h2 id="zeiten-team">Zeiten ${isAdmin() ? 'aller Mitarbeitenden' : 'deines Teams'} – ${MONATE[m - 1]} ${j}</h2>
+     <p class="small">${offenTeam ? `<b>${offenTeam}</b> ${offenTeam === 1 ? 'Monat wartet' : 'Monate warten'} auf deine Genehmigung.` : 'Nichts zu genehmigen.'} Klicke auf eine Person, um ihre Zeiten anzusehen.</p>
+     ${team.length ? `<table class="tbl"><thead><tr><th>Person</th><th>Status</th><th class="num">Soll</th><th class="num">Gearbeitet</th><th class="num">Differenz</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
+      ${team.map(x => { const d = Number(x.ist) - Number(x.soll); return `<tr class="rowlink" data-z="${x.id}"><td><b>${esc(x.name)}</b>${x.id === me.id ? ' <span class="small">(du)</span>' : ''}</td><td><span class="chip ${ZSTATUS[x.status][1]}">${ZSTATUS[x.status][0]}</span></td>
+        <td class="num">${hm(Number(x.soll))}</td><td class="num">${hm(Number(x.ist))}</td><td class="num ${vz(d)}">${hmV(d)}</td><td class="num ${vz(Number(x.saldo))}">${hmV(Number(x.saldo))}</td>
+        <td class="num">${x.status === 'bestaetigt' && x.id !== me.id ? `<button class="btn sm" data-zgen="${x.id}">Genehmigen</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Keine Personen.</div>'}`;
+    document.querySelectorAll('tr[data-z]').forEach(tr => tr.onclick = e => { if (e.target.closest('button')) return; location.hash = tr.dataset.z === me.id ? '#/zeiten' : '#/zeiten/' + tr.dataset.z; });
+    document.querySelectorAll('[data-zgen]').forEach(b => b.onclick = async () => {
+      const x = team.find(y => y.id === b.dataset.zgen);
+      if (!confirm(`Zeiten von ${x.name} für ${MONATE[m - 1]} ${j} genehmigen? Gearbeitet ${hm(Number(x.ist))} h, Soll ${hm(Number(x.soll))} h.`)) return;
+      try { must(await sb.rpc('zeit_status', { p: x.id, j, m, aktion: 'genehmigen', grund: null })); toast('Genehmigt'); offenZaehlen(); zeitenView(pid); } catch (er) { toast(fehler(er)); }
+    });
+  }
+}
+function grundDialog(titel, label, pflicht, ok) {
+  const dlg = dialogAuf(titel);
+  dlg.firstChild.innerHTML = `<form id="gf" class="card form"><h3>${esc(titel)}</h3>
+    <div class="field"><label for="g_t">${esc(label)}</label><textarea id="g_t" maxlength="1000" ${pflicht ? 'required' : ''} style="min-height:70px"></textarea></div>
+    <div class="btns"><button class="btn" type="submit">OK</button><button class="btn ghost" type="button" id="g_abbr">Abbrechen</button></div></form>`;
+  $('#g_abbr').onclick = () => dlg.close();
+  $('#gf').onsubmit = e => { e.preventDefault(); const g = $('#g_t').value.trim(); dlg.close(); ok(g); };
+  dlg.showModal(); $('#g_t').focus();
+}
+
+/* Aufgaben (Team-Seite): von der vorgesetzten Person festgelegt */
+async function aufgabenAbschnitt(box, chefId) {
+  const jahr = new Date().getFullYear();
+  const chefs = isAdmin() ? must(await sb.from('personen').select('id,vorname,nachname').in('rolle', ['vorgesetzt', 'admin']).order('nachname')) : [];
+  const liste = must(await sb.rpc('aufgaben_auswertung', { c: chefId, d_von: `${jahr}-01-01`, d_bis: `${jahr}-12-31` }));
+  box.innerHTML = `<h2>Aufgaben und Projekte</h2>
+   <p class="small">Die Mitarbeitenden ${chefId === me.id ? 'deines Teams' : 'dieses Teams'} können ihre Stunden diesen Aufgaben zuordnen (freiwillig, Rest = «Allgemein»). Archivierte Aufgaben sind nicht mehr wählbar.</p>
+   ${isAdmin() ? `<div class="field" style="max-width:320px"><label for="au_chef">Team von</label><select id="au_chef">${chefs.map(c => `<option value="${c.id}" ${c.id === chefId ? 'selected' : ''}>${esc(name(c))}</option>`).join('')}</select></div>` : ''}
+   ${liste.length ? `<table class="tbl"><thead><tr><th>Aufgabe</th><th class="num">Stunden ${jahr}</th><th></th></tr></thead><tbody>
+    ${liste.map(a => `<tr><td><b>${esc(a.name)}</b>${a.aktiv ? '' : ' <span class="chip">archiviert</span>'}${a.beschreibung ? `<div class="small">${esc(a.beschreibung)}</div>` : ''}${a.personen.length ? `<div class="small">${a.personen.map(p => `${esc(p.name)} ${hm(Number(p.stunden))} h`).join(' · ')}</div>` : ''}</td>
+     <td class="num">${hm(Number(a.stunden))} h</td>
+     <td class="num nowrap"><button class="btn ghost sm" data-aued="${a.id}">Bearbeiten</button> <button class="btn ghost sm" data-auak="${a.id}">${a.aktiv ? 'Archivieren' : 'Wieder aktivieren'}</button>${a.gebucht ? '' : ` <button class="btn ghost sm" data-audel="${a.id}">Löschen</button>`}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch keine Aufgaben.</p>'}
+   <div class="btns" style="margin-top:12px"><button class="btn ghost" id="au_neu" type="button">Aufgabe hinzufügen</button></div>`;
+  const neu = () => aufgabenAbschnitt(box, chefId);
+  if ($('#au_chef')) $('#au_chef').onchange = e => aufgabenAbschnitt(box, e.target.value);
+  const dialog = a => {
+    const dlg = dialogAuf(a ? 'Aufgabe bearbeiten' : 'Aufgabe hinzufügen');
+    dlg.firstChild.innerHTML = `<form id="auf" class="card form"><h3>${a ? 'Aufgabe bearbeiten' : 'Aufgabe hinzufügen'}</h3>
+      <div class="field"><label for="au_n">Name</label><input type="text" id="au_n" maxlength="80" required value="${esc(a?.name || '')}"></div>
+      <div class="field"><label for="au_b">Beschreibung (freiwillig)</label><input type="text" id="au_b" maxlength="300" value="${esc(a?.beschreibung || '')}"></div>
+      <div class="btns"><button class="btn" type="submit">Speichern</button><button class="btn ghost" type="button" id="au_abbr">Abbrechen</button></div><div class="err" id="auerr" role="alert"></div></form>`;
+    $('#au_abbr').onclick = () => dlg.close();
+    $('#auf').onsubmit = async e => {
+      e.preventDefault();
+      const rec = { name: $('#au_n').value.trim(), beschreibung: $('#au_b').value.trim() || null };
+      try { must(a ? await sb.from('aufgaben').update(rec).eq('id', a.id) : await sb.from('aufgaben').insert({ ...rec, chef_id: chefId })); dlg.close(); toast('Gespeichert'); neu(); }
+      catch (er) { $('#auerr').textContent = fehler(er); }
+    };
+    dlg.showModal(); $('#au_n').focus();
+  };
+  $('#au_neu').onclick = () => dialog(null);
+  box.querySelectorAll('[data-aued]').forEach(b => b.onclick = () => dialog(liste.find(a => a.id === b.dataset.aued)));
+  box.querySelectorAll('[data-auak]').forEach(b => b.onclick = async () => {
+    const a = liste.find(x => x.id === b.dataset.auak);
+    try { must(await sb.from('aufgaben').update({ aktiv: !a.aktiv }).eq('id', a.id)); toast(a.aktiv ? 'Archiviert' : 'Wieder aktiv'); neu(); } catch (er) { toast(fehler(er)); }
+  });
+  box.querySelectorAll('[data-audel]').forEach(b => b.onclick = async () => {
+    if (!confirm('Aufgabe löschen?')) return;
+    try { must(await sb.from('aufgaben').delete().eq('id', b.dataset.audel)); toast('Gelöscht'); neu(); } catch (er) { toast(fehler(er)); }
+  });
 }
 
 /* ---------- app-room: genehmigte Ferien in den Abwesenheitskalender übertragen ---------- */
@@ -539,11 +805,13 @@ async function personView(id) {
   const versionen = [...new Set(wm.map(r => r.gueltig_ab))].sort().reverse();
   const akt = musterAm(wm), back = isAdmin() ? '#/admin' : '#/team';
   const jahr = new Date().getFullYear();
-  const [konto, antr, korr] = id ? await Promise.all([
+  const [konto, antr, korr, saldo, zkorr] = id ? await Promise.all([
     sb.rpc('ferien_konto', { p: id, j: jahr }).then(must),
     sb.from('ferien_antraege').select('*').eq('person_id', id).order('von', { ascending: false }).limit(30).then(must),
     sb.from('ferien_korrekturen').select('*').eq('person_id', id).order('jahr', { ascending: false }).order('erstellt', { ascending: false }).then(must),
-  ]) : [null, [], []];
+    sb.rpc('zeit_saldo', { p: id, bis: today() }).then(must),
+    sb.from('zeit_korrekturen').select('*').eq('person_id', id).order('datum', { ascending: false }).then(must),
+  ]) : [null, [], [], 0, []];
   const ro = !isAdmin() ? 'disabled' : '';
 
   app.innerHTML = `<p><a href="${back}" class="small">← zurück</a></p><h1>${id ? esc(name(p)) : 'Neue Person'}</h1>
@@ -577,7 +845,11 @@ async function personView(id) {
    ${id ? `<h2>Ferien ${jahr}</h2>${kontoHTML(konto)}${antraegeHTML(antr, false)}
     <h3 style="margin-top:24px">Korrekturen und Übertrag</h3>
     ${korr.length ? `<table class="tbl"><thead><tr><th>Jahr</th><th>Art</th><th class="num">Tage</th><th>Bemerkung</th><th></th></tr></thead><tbody>${korr.map(k => `<tr><td>${k.jahr}</td><td>${k.art === 'uebertrag' ? 'Übertrag' : 'Korrektur'}</td><td class="num">${Number(k.tage) > 0 ? '+' : ''}${n1(k.tage)}</td><td>${esc(k.bemerkung)}</td><td class="num">${isAdmin() ? `<button class="btn ghost sm" data-delk="${k.id}">Löschen</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Keine.</p>'}
-    ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}` : ''}`;
+    ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}
+    <h2>Stunden</h2>
+    <div class="stats"><div class="stat"><small>Saldo bis heute</small><b class="${vz(Number(saldo))}">${hmV(Number(saldo || 0))} h</b></div></div>
+    <div class="btns" style="margin:12px 0"><a class="btn ghost" href="#/zeiten/${id}">Zeiten ansehen</a>${isAdmin() ? '<button class="btn ghost" id="zk_neu" type="button">Stunden-Korrektur oder Übertrag erfassen</button>' : ''}</div>
+    ${zkorr.length ? `<table class="tbl"><thead><tr><th>Datum</th><th class="num">Stunden</th><th>Bemerkung</th><th></th></tr></thead><tbody>${zkorr.map(k => `<tr><td>${fd(k.datum)}</td><td class="num ${vz(Number(k.stunden))}">${hmV(Number(k.stunden))}</td><td>${esc(k.bemerkung)}</td><td class="num">${isAdmin() ? `<button class="btn ghost sm" data-delzk="${k.id}">Löschen</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Keine Stunden-Korrekturen.</p>'}` : ''}`;
 
   if (id && isAdmin()) {
     $('#k_neu_k').onclick = () => {
@@ -600,6 +872,30 @@ async function personView(id) {
       };
       dlg.showModal(); $('#k_t').focus();
     };
+    $('#zk_neu').onclick = () => {
+      const dlg = dialogAuf('Stunden-Korrektur erfassen');
+      dlg.firstChild.innerHTML = `<form id="zkf" class="card form"><h3>Stunden-Korrektur oder Übertrag</h3><p class="small">${esc(name(p))} · z. B. Saldo aus der bisherigen Zeiterfassung als Übertrag per ${fd(EIN.zeit_start)}.</p>
+       <div class="fgrid">
+        <div class="field"><label for="zk_d">Datum</label><input type="date" id="zk_d" value="${esc(EIN.zeit_start || today())}" required></div>
+        <div class="field"><label for="zk_h">Stunden (+ oder −, z. B. 12:30 oder −4,5)</label><input type="text" id="zk_h" inputmode="decimal" required></div>
+       </div>
+       <div class="field"><label for="zk_b">Bemerkung</label><input type="text" id="zk_b" maxlength="500" required></div>
+       <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Speichern</button><button class="btn ghost" type="button" id="zk_abbr">Abbrechen</button></div>
+       <div class="err" id="zkerr" role="alert"></div></form>`;
+      $('#zk_abbr').onclick = () => dlg.close();
+      $('#zkf').onsubmit = async e => {
+        e.preventDefault(); $('#zkerr').textContent = '';
+        const roh = $('#zk_h').value.trim().replace(/^[−–]/, '-'), neg = roh.startsWith('-'), h = parseH(roh.replace(/^[+-]/, ''));
+        if (h == null || Number.isNaN(h) || h === 0) return $('#zkerr').textContent = 'Bitte Stunden angeben, z. B. 12:30 oder −4,5.';
+        try { must(await sb.from('zeit_korrekturen').insert({ person_id: id, datum: $('#zk_d').value, stunden: Math.round((neg ? -h : h) * 100) / 100, bemerkung: $('#zk_b').value.trim() })); dlg.close(); toast('Gespeichert'); personView(id); }
+        catch (er) { $('#zkerr').textContent = fehler(er); }
+      };
+      dlg.showModal(); $('#zk_h').focus();
+    };
+    document.querySelectorAll('[data-delzk]').forEach(b => b.onclick = async () => {
+      if (!confirm('Stunden-Korrektur löschen?')) return;
+      try { must(await sb.from('zeit_korrekturen').delete().eq('id', b.dataset.delzk)); toast('Gelöscht'); personView(id); } catch (er) { toast(fehler(er)); }
+    });
     document.querySelectorAll('[data-delk]').forEach(b => b.onclick = async () => {
       if (!confirm('Korrektur löschen?')) return;
       try { must(await sb.from('ferien_korrekturen').delete().eq('id', b.dataset.delk)); toast('Gelöscht'); personView(id); } catch (er) { toast(fehler(er)); }
