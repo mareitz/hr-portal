@@ -143,7 +143,8 @@ create or replace function public.approom_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.person_id <> old.person_id or new.antrag_id is distinct from old.antrag_id or new.aktion <> old.aktion
-     or new.ab is distinct from old.ab or new.erstellt <> old.erstellt then
+     or (new.ab is distinct from old.ab and not (old.status = 'offen' and new.status = 'offen' and new.ab < old.ab))
+     or new.erstellt <> old.erstellt then
     raise exception 'Diese Änderung ist nicht erlaubt.';
   end if;
   new.erledigt_am := case when new.status = 'offen' then null when new.status <> old.status then now() else old.erledigt_am end;

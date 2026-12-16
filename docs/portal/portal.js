@@ -95,7 +95,7 @@ async function start(session) {
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
-  nav.innerHTML = `<a href="#/">Übersicht</a><a href="#/kalender">Kalender</a>${isChef() ? '<a href="#/ferien">Ferien genehmigen <span class="chip" id="offen" hidden></span></a><a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
+  nav.innerHTML = `<a href="#/">Übersicht</a><a href="#/kalender">Kalender${isChef() ? ' <span class="chip" id="offen" hidden></span>' : ''}</a>${isChef() ? '<a href="#/team">Team</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a><a href="#/approom">app-room <span class="chip" id="ar_offen" hidden></span></a>' : ''}`;
   route();
   offenZaehlen();
 }
@@ -116,12 +116,12 @@ async function route() {
   if (!me) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const h = location.hash.replace(/^#/, '') || '/';
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team'))));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team')) || (h === '/ferien' && a.getAttribute('href') === '#/kalender')));
   app.innerHTML = '<p class="small">Wird geladen …</p>';
   try {
     if (h === '/kalender') return await kalenderView();
+    if (h === '/ferien') return await kalenderView(true); // alte Links aus Mails
     if (h === '/team' && isChef()) return await teamView();
-    if (h === '/ferien' && isChef()) return await genehmigenView();
     if (h === '/admin' && isAdmin()) return await adminView();
     if (h === '/approom' && isAdmin()) return await approomView();
     if (h === '/admin/neu' && isAdmin()) return await personView(null);
@@ -135,8 +135,9 @@ addEventListener('hashchange', route);
 /* ---------- Übersicht (eigene Daten) ---------- */
 async function homeView() {
   const jahr = new Date().getFullYear();
-  const [wm, chef, fei, konto, antr] = await Promise.all([
+  const [wm, regeln, chef, fei, konto, antr] = await Promise.all([
     sb.from('wochenmuster').select('*').eq('person_id', me.id).then(must),
+    sb.from('wochenplan_regeln').select('*').eq('person_id', me.id).order('erstellt').then(must),
     me.vorgesetzt_id ? sb.from('personen').select('vorname,nachname,email').eq('id', me.vorgesetzt_id).maybeSingle().then(must) : null,
     sb.rpc('feiertage', { j: jahr }).then(must),
     sb.rpc('ferien_konto', { p: me.id, j: jahr }).then(must),
@@ -152,6 +153,7 @@ async function homeView() {
    ${antraegeHTML(antr, true)}
    <h2>Dein Wochenplan</h2>
    <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
+   ${regeln.some(r => !r.gueltig_bis || r.gueltig_bis >= today()) ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(regeln.filter(r => !r.gueltig_bis || r.gueltig_bis >= today()), false)}` : ''}
    <h2>Feiertage ${jahr} (Thurgau)</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
   $('#neu').onclick = () => ferienDialog(konto, homeView);
@@ -264,7 +266,8 @@ function antragForm(box, person, konto, fertig) {
   };
 }
 
-async function genehmigenView() {
+/* Abschnitt «Ferien genehmigen» unten auf der Kalender-Seite (nur Vorgesetzte und Admin) */
+async function genehmigenAbschnitt(box, neuLaden) {
   const pers = must(await sb.from('personen').select('id,vorname,nachname,vorgesetzt_id').order('nachname'));
   const P = Object.fromEntries(pers.map(p => [p.id, p]));
   const alle = must(await sb.from('ferien_antraege').select('*').in('status', ['beantragt', 'genehmigt']).gte('bis', today()).order('von'));
@@ -274,7 +277,7 @@ async function genehmigenView() {
   const konten = {};
   await Promise.all([...new Set(offen.map(a => a.person_id + '|' + a.von.slice(0, 4)))].map(async k => { const [p, j] = k.split('|'); konten[k] = must(await sb.rpc('ferien_konto', { p, j: +j })); }));
   const gruppe = id => P[id]?.vorgesetzt_id ?? null;
-  app.innerHTML = `<h1>Ferien genehmigen</h1><p class="sub">${isAdmin() ? 'Alle offenen Anträge.' : 'Offene Anträge deines Teams.'}</p>
+  box.innerHTML = `<h2 id="genehmigen">Ferien genehmigen</h2><p class="small">${isAdmin() ? 'Alle offenen Anträge.' : 'Offene Anträge deines Teams.'}</p>
    ${offen.length ? offen.map(a => {
      const k = konten[a.person_id + '|' + a.von.slice(0, 4)];
      const ueber = alle.filter(x => x.id !== a.id && x.person_id !== a.person_id && x.von <= a.bis && x.bis >= a.von && (x.person_id === gruppe(a.person_id) || gruppe(x.person_id) === gruppe(a.person_id)));
@@ -287,17 +290,18 @@ async function genehmigenView() {
       <div class="field" style="margin:10px 0"><label for="ant_${a.id}" class="small">Bemerkung an ${esc(P[a.person_id]?.vorname)} (freiwillig)</label><textarea id="ant_${a.id}" maxlength="1000" style="min-height:50px"></textarea></div>
       <div class="btns"><button class="btn" data-ok="${a.id}">Genehmigen</button><button class="btn ghost" data-no="${a.id}">Ablehnen</button></div></div>`; }).join('')
    : '<div class="empty">Keine offenen Anträge.</div>'}
-   <h2>Kommende genehmigte Ferien</h2>
+   <h3 style="margin-top:24px">Kommende genehmigte Ferien</h3>
    ${kommend.length ? `<table class="tbl"><thead><tr><th>Person</th><th>Zeitraum</th><th class="num">Tage</th><th></th></tr></thead><tbody>
      ${kommend.map(a => `<tr><td>${esc(name(P[a.person_id]))}</td><td>${zeitraum(a)}</td><td class="num">${n1(a.tage)}</td><td class="num"><button class="btn ghost sm" data-storno="${a.id}">Stornieren</button></td></tr>`).join('')}</tbody></table>`
      : '<p class="small">Keine.</p>'}`;
   const entscheid = async (id, status) => {
-    try { must(await sb.from('ferien_antraege').update({ status, antwort: ($('#ant_' + id)?.value || '').trim() || null }).eq('id', id)); toast(status === 'genehmigt' ? 'Genehmigt' : status === 'abgelehnt' ? 'Abgelehnt' : 'Storniert'); offenZaehlen(); genehmigenView(); }
+    try { must(await sb.from('ferien_antraege').update({ status, antwort: ($('#ant_' + id)?.value || '').trim() || null }).eq('id', id)); toast(status === 'genehmigt' ? 'Genehmigt' : status === 'abgelehnt' ? 'Abgelehnt' : 'Storniert'); offenZaehlen(); neuLaden(); }
     catch (e) { toast(fehler(e)); }
   };
-  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => entscheid(b.dataset.ok, 'genehmigt'));
-  document.querySelectorAll('[data-no]').forEach(b => b.onclick = () => entscheid(b.dataset.no, 'abgelehnt'));
-  document.querySelectorAll('[data-storno]').forEach(b => b.onclick = () => { if (confirm('Genehmigte Ferien stornieren? Die Person erhält eine Mail.')) entscheid(b.dataset.storno, 'storniert'); });
+  box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => entscheid(b.dataset.ok, 'genehmigt'));
+  box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => entscheid(b.dataset.no, 'abgelehnt'));
+  box.querySelectorAll('[data-storno]').forEach(b => b.onclick = () => { if (confirm('Genehmigte Ferien stornieren? Die Person erhält eine Mail.')) entscheid(b.dataset.storno, 'storniert'); });
+  return offen.length;
 }
 
 /* ---------- Team / Admin-Liste ---------- */
@@ -357,7 +361,7 @@ function kalZelle(t) {
   if (fer) cls.push('kz-' + fer.toLowerCase(), t.b ? 'kz-antrag' : 'kz-ok');
   return { cls: cls.join(' '), fer };
 }
-async function kalenderView() {
+async function kalenderView(zuGenehmigen) {
   if (!kalMonat) kalMonat = today().slice(0, 7);
   const [j, m] = kalMonat.split('-').map(Number);
   const [daten, konto] = await Promise.all([
@@ -382,7 +386,8 @@ async function kalenderView() {
     ${leg('kz-arbeit kz-fe kz-ok', 'Ferien')}${leg('kz-arbeit kz-vf kz-ok', 'Ferien Vormittag')}${leg('kz-arbeit kz-nf kz-ok', 'Ferien Nachmittag')}
     ${leg('kz-arbeit kz-fe kz-antrag', 'Ferien beantragt')}${leg('kz-aus', 'nicht angestellt')}
    </div>
-   <p class="small">Ferien erscheinen nur an Arbeitstagen. ${isAdmin() ? 'Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin; alle anderen sehen erst die genehmigten Ferien.' : 'Beantragte Ferien siehst du nur bei dir selbst' + (me.rolle === 'vorgesetzt' ? ' und bei deinem Team' : '') + '. Die anderen sehen deine Ferien erst, wenn sie genehmigt sind.'}</p>`;
+   <p class="small">Ferien erscheinen nur an Arbeitstagen. ${isAdmin() ? 'Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin; alle anderen sehen erst die genehmigten Ferien.' : 'Beantragte Ferien siehst du nur bei dir selbst' + (me.rolle === 'vorgesetzt' ? ' und bei deinem Team' : '') + '. Die anderen sehen deine Ferien erst, wenn sie genehmigt sind.'}</p>
+   ${isChef() ? '<section id="k_gen" style="margin-top:28px"></section>' : ''}`;
   const geh = delta => { const d = new Date(j, m - 1 + delta, 1); kalMonat = ds(d).slice(0, 7); kalenderView(); };
   $('#k_zur').onclick = () => geh(-1);
   $('#k_vor').onclick = () => geh(1);
@@ -390,10 +395,16 @@ async function kalenderView() {
   const wrap = $('.kal-wrap'), th = wrap?.querySelector('th.heute');
   if (th && th.offsetLeft + th.offsetWidth > wrap.clientWidth) wrap.scrollLeft = th.offsetLeft - wrap.clientWidth / 2; // heute nur bei Bedarf in die Mitte holen
   $('#k_neu').onclick = () => ferienDialog(konto, kalenderView);
+  if (isChef()) {
+    const n = await genehmigenAbschnitt($('#k_gen'), () => kalenderView());
+    if (n) $('.kal-nav').insertAdjacentHTML('afterend', `<div class="note" style="margin:0 0 12px"><a href="#genehmigen" id="k_zu_gen">${n === 1 ? '1 Ferienantrag wartet' : n + ' Ferienanträge warten'} auf deinen Entscheid ↓</a></div>`);
+    const zu = $('#k_zu_gen'); if (zu) zu.onclick = e => { e.preventDefault(); $('#genehmigen').scrollIntoView({ behavior: 'smooth' }); };
+    if (zuGenehmigen === true) $('#genehmigen')?.scrollIntoView();
+  }
 }
 
 /* ---------- app-room: genehmigte Ferien in den Abwesenheitskalender übertragen ---------- */
-const AR_ART = { FE: 'Ferien', VF: 'Vormittag Frei', NF: 'Nachmittag Frei', FR: 'Frei (Terminserie, wöchentlich)' };
+const AR_ART = { FE: 'Ferien', VF: 'Vormittag Frei', NF: 'Nachmittag Frei', FR: 'Frei (Terminserie)' };
 const AR_AKTION = { eintragen: 'Ferien eintragen', loeschen: 'Ferien löschen', wochenplan: 'Freie Tage (Wochenplan) anpassen' };
 async function approomView() {
   const [offen, fertig] = await Promise.all([
@@ -401,7 +412,7 @@ async function approomView() {
     sb.from('approom_liste').select('*').neq('status', 'offen').order('erledigt_am', { ascending: false }).limit(20).then(must),
   ]);
   const eintr = o => o.aktion === 'wochenplan'
-    ? (o.eintraege.length ? `<table class="tbl"><thead><tr><th>Art</th><th>Freie Wochentage</th><th>Von</th><th>Bis</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>FR – ${AR_ART.FR}</td><td>${e.wochentage.length ? e.wochentage.join(', ') : 'keine'}</td><td>${fd(e.von)}</td><td>${e.bis ? fd(e.bis) : 'offen'}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Kein Wochenplan mehr: bestehende Frei-Serien ab heute beenden.</p>')
+    ? (o.eintraege.length ? `${o.eintraege.some(e => e.wochentage) ? `<table class="tbl"><thead><tr><th>Art</th><th>Freie Wochentage</th><th>Rhythmus</th><th>Von</th><th>Bis</th></tr></thead><tbody>${o.eintraege.filter(e => e.wochentage).map(e => `<tr><td>FR – ${AR_ART.FR}</td><td>${e.wochentage.join(', ')}</td><td>${(e.alle_wochen || 1) === 1 ? 'jede Woche' : `alle ${e.alle_wochen} Wochen`}</td><td>${fd(e.von)}</td><td>${e.bis ? fd(e.bis) : 'offen'}</td></tr>`).join('')}</tbody></table>` : ''}${o.eintraege.filter(e => e.einzeltage).map(e => `<p class="small" style="margin-top:8px"><b>Einzelne freie Tage (FR, Abwesenheit «Frei», ganzer Tag)</b> – aus Monatsregeln, bis Ende nächsten Jahres: ${e.einzeltage.map(fd).join(', ')}</p>`).join('')}` : '<p class="small">Kein Wochenplan mehr: bestehende Frei-Serien ab heute beenden.</p>')
     : `<table class="tbl"><thead><tr><th>Art</th><th>Von</th><th>Bis</th><th class="num">Stunden</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>${e.art} – ${AR_ART[e.art]}</td><td>${fd(e.von)}</td><td>${fd(e.bis)}</td><td class="num">${e.stunden ?? ''}</td></tr>`).join('')}</tbody></table>`;
   const karte = o => `<div class="card" style="margin-bottom:16px" data-ar="${o.id}">
     <h3>${AR_AKTION[o.aktion]}: ${esc(o.vorname + ' ' + o.nachname)} ${o.approom_nr ? `<span class="small">(app-room-Nr. ${o.approom_nr})</span>` : '<span class="chip bad">app-room-Nr. fehlt</span>'}</h3>
@@ -415,7 +426,7 @@ async function approomView() {
   const jahr = new Date().getFullYear();
   const soll = Object.fromEntries(await Promise.all([...new Set(offen.map(o => o.person_id))].map(async pid => [pid, must(await sb.rpc('approom_soll', { p: pid, j: jahr }))])));
   const daten = { heute: today(), jahr, auftraege: offen.map(o => ({ auftrag: o.id, aktion: o.aktion, person: o.vorname + ' ' + o.nachname, approom_nr: o.approom_nr, ab: o.ab, eintraege: o.eintraege, eingetragen_ids: o.eingetragen_ids, soll_im_jahr: soll[o.person_id] })) };
-  app.innerHTML = `<h1>app-room</h1><p class="sub">Genehmigte oder stornierte Ferien und geänderte Wochenpläne, die noch im Abwesenheitskalender von app-room nachzutragen sind. Halbe Tage immer mit 4 Stunden, freie Tage als wöchentliche Terminserie «Frei».</p>
+  app.innerHTML = `<h1>app-room</h1><p class="sub">Genehmigte oder stornierte Ferien und geänderte Wochenpläne, die noch im Abwesenheitskalender von app-room nachzutragen sind. Halbe Tage immer mit 4 Stunden, freie Tage als Terminserie «Frei» (aus Monatsregeln als einzelne Tage).</p>
    ${offen.length ? offen.map(karte).join('') : '<div class="empty">Nichts offen.</div>'}
    <script type="application/json" id="approom-daten">${JSON.stringify(daten).replace(/</g, '\\u003c')}</script>
    <h2>Zuletzt erledigt</h2>
@@ -431,10 +442,100 @@ async function approomView() {
 }
 
 /* ---------- Person bearbeiten + Wochenmuster ---------- */
+/* ---------- Regeln (Rhythmen) zum Wochenplan ---------- */
+const NR_TEXT = { 1: '1.', 2: '2.', 3: '3.', 4: '4.', 5: 'letzten' };
+const zeitenText = r => r.von1 ? r.von1.slice(0, 5) + '–' + r.bis1.slice(0, 5) + (r.von2 ? ' · ' + r.von2.slice(0, 5) + '–' + r.bis2.slice(0, 5) : '') : '';
+function regelText(r) {
+  const tage = [...r.wochentage].sort().map(w => DAYS[w - 1]).join(', ');
+  const was = r.art === 'frei' ? 'frei' : 'Arbeit ' + zeitenText(r);
+  const rh = r.rhythmus === 'wochen' ? (r.alle_n === 1 ? 'jede Woche' : `alle ${r.alle_n} Wochen`)
+    : `am ${[...r.monat_nr].sort().map(n => NR_TEXT[n]).join(', ').replace(/, (?=[^,]+$)/, ' und ')} ${tage} im Monat`;
+  return `<b>${esc(tage)}</b> ${esc(was)}, ${esc(rh)}`;
+}
+const gueltigText = r => `ab ${fd(r.gueltig_von)}${r.gueltig_bis ? ' bis ' + fd(r.gueltig_bis) : ''}`;
+function regelTrifft(r, d) {
+  const wd = (d.getDay() + 6) % 7 + 1, iso = ds(d);
+  if (!r.wochentage.includes(wd) || iso < r.gueltig_von || (r.gueltig_bis && iso > r.gueltig_bis)) return false;
+  if (r.rhythmus === 'wochen') {
+    const mon = x => { const t = new Date(x.getFullYear(), x.getMonth(), x.getDate(), 12); t.setDate(t.getDate() - (t.getDay() + 6) % 7); return t; };
+    return Math.round((mon(d) - mon(new Date(r.gueltig_von + 'T12:00'))) / 864e5 / 7) % r.alle_n === 0;
+  }
+  const n7 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
+  return r.monat_nr.includes(Math.ceil(d.getDate() / 7)) || (r.monat_nr.includes(5) && n7.getMonth() !== d.getMonth());
+}
+function regelnHTML(regeln, loeschbar) {
+  if (!regeln.length) return '';
+  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${loeschbar ? `<td class="num"><button class="btn ghost sm" data-delr="${r.id}">Löschen</button></td>` : ''}</tr>`).join('')}</tbody></table>`;
+}
+function regelDialog(p, akt, fertig) {
+  const dlg = dialogAuf('Regel hinzufügen', true);
+  const tagPills = DAYS.map((d, i) => `<label class="pill"><input type="checkbox" name="r_tag" value="${i + 1}"><span>${d}</span></label>`).join('');
+  const nrPills = [1, 2, 3, 4, 5].map(n => `<label class="pill"><input type="checkbox" name="r_nr" value="${n}"><span>${n === 5 ? 'letzter' : n + '.'}</span></label>`).join('');
+  dlg.firstChild.innerHTML = `<form id="rf" class="card form"><h3>Regel hinzufügen</h3>
+    <p class="small">${esc(name(p))} · Eine Regel übersteuert den Wochenplan an bestimmten Tagen im gewählten Rhythmus. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.</p>
+    <fieldset class="field"><legend>Wochentage</legend><div class="pills emp" style="--n:6;--m:6">${tagPills}</div></fieldset>
+    <fieldset class="field"><legend>An diesen Tagen</legend>
+     <label><input type="radio" name="r_art" value="frei" checked> frei</label> <label style="margin-left:14px"><input type="radio" name="r_art" value="arbeit"> arbeiten</label>
+     <div id="r_zeit" hidden style="margin-top:8px"><div class="fgrid">
+      <div class="field"><label for="r_v1">Von</label><input type="time" id="r_v1"></div><div class="field"><label for="r_b1">Bis</label><input type="time" id="r_b1"></div>
+      <div class="field"><label for="r_v2">Von (2. Block, freiwillig)</label><input type="time" id="r_v2"></div><div class="field"><label for="r_b2">Bis (2. Block)</label><input type="time" id="r_b2"></div>
+     </div></div></fieldset>
+    <div class="field" style="max-width:280px"><label for="r_rh">Wiederholen</label><select id="r_rh">
+     <option value="w1">jede Woche</option><option value="w2">alle 2 Wochen</option><option value="w3">alle 3 Wochen</option><option value="w4">alle 4 Wochen</option><option value="m">monatlich</option></select></div>
+    <fieldset class="field" id="r_mon" hidden><legend>Am wievielten Wochentag im Monat (mehrere möglich, z. B. 1. und 3.)</legend><div class="pills emp" style="--n:5;--m:5">${nrPills}</div></fieldset>
+    <div class="fgrid">
+     <div class="field"><label for="r_von">Ab (die Woche zählt als 1. Woche)</label><input type="date" id="r_von" value="${today()}" required></div>
+     <div class="field"><label for="r_bis">Bis (freiwillig)</label><input type="date" id="r_bis"></div>
+    </div>
+    <div class="field"><label for="r_bem">Bemerkung (freiwillig)</label><input type="text" id="r_bem" maxlength="200"></div>
+    <div class="note" id="r_vor" hidden></div>
+    <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Regel speichern</button><button class="btn ghost" type="button" id="r_abbr">Abbrechen</button></div>
+    <div class="err" id="rerr" role="alert"></div></form>`;
+  const f = $('#rf'), werte = n => [...f.querySelectorAll(`input[name="${n}"]:checked`)].map(x => +x.value);
+  const regel = () => {
+    const rh = $('#r_rh').value, art = f.querySelector('input[name="r_art"]:checked').value, v = id => $(id).value || null;
+    const r = { person_id: p.id, wochentage: werte('r_tag'), art, rhythmus: rh === 'm' ? 'monat' : 'wochen', alle_n: rh === 'm' ? null : +rh.slice(1),
+      monat_nr: rh === 'm' ? werte('r_nr') : null, gueltig_von: $('#r_von').value, gueltig_bis: v('#r_bis'), bemerkung: $('#r_bem').value.trim() || null,
+      von1: null, bis1: null, von2: null, bis2: null };
+    if (art === 'arbeit') { r.von1 = v('#r_v1'); r.bis1 = v('#r_b1'); if (v('#r_v2') && v('#r_b2')) { r.von2 = v('#r_v2'); r.bis2 = v('#r_b2'); } }
+    return r;
+  };
+  const upd = ev => {
+    const r = regel();
+    $('#r_zeit').hidden = r.art !== 'arbeit';
+    $('#r_mon').hidden = r.rhythmus !== 'monat';
+    if (ev?.target?.name === 'r_tag' || ev?.target?.name === 'r_art') { // Zeiten aus dem Wochenplan vorschlagen
+      const t = r.art === 'arbeit' && akt?.tage.find((x, i) => r.wochentage.includes(i + 1) && x?.von1) || akt?.tage.find(x => x?.von1);
+      if (t && r.art === 'arbeit' && !$('#r_v1').value) { $('#r_v1').value = t.von1.slice(0, 5); $('#r_b1').value = t.bis1.slice(0, 5); if (t.von2) { $('#r_v2').value = t.von2.slice(0, 5); $('#r_b2').value = t.bis2.slice(0, 5); } }
+    }
+    const vor = $('#r_vor');
+    if (!r.wochentage.length || !r.gueltig_von || (r.rhythmus === 'monat' && !r.monat_nr.length)) { vor.hidden = true; return; }
+    const tr = [], d = new Date(Math.max(new Date(r.gueltig_von + 'T00:00'), new Date(today() + 'T00:00')));
+    for (let i = 0; i < 400 && tr.length < 8; i++, d.setDate(d.getDate() + 1)) if (regelTrifft(r, d)) tr.push(`${WT[d.getDay()]} ${fd(ds(d))}`);
+    vor.innerHTML = tr.length ? `Trifft als Nächstes auf: ${tr.join(' · ')}` : '<span class="warn">Trifft auf keinen Tag.</span>';
+    vor.hidden = false;
+  };
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  $('#r_abbr').onclick = () => dlg.close();
+  f.onsubmit = async e => {
+    e.preventDefault(); $('#rerr').textContent = '';
+    const r = regel();
+    if (!r.wochentage.length) return $('#rerr').textContent = 'Bitte mindestens einen Wochentag wählen.';
+    if (r.rhythmus === 'monat' && !r.monat_nr.length) return $('#rerr').textContent = 'Bitte wählen, am wievielten Wochentag im Monat (z. B. 1. und 3.).';
+    if (r.art === 'arbeit' && (!r.von1 || !r.bis1 || r.bis1 <= r.von1)) return $('#rerr').textContent = 'Bitte gültige Arbeitszeiten angeben (Ende nach Beginn).';
+    if (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)) return $('#rerr').textContent = 'Der 2. Block muss nach dem 1. Block liegen und darf sich nicht überschneiden.';
+    if (r.gueltig_bis && r.gueltig_bis < r.gueltig_von) return $('#rerr').textContent = 'Das Enddatum liegt vor dem Startdatum.';
+    try { must(await sb.from('wochenplan_regeln').insert(r)); dlg.close(); toast('Regel gespeichert'); fertig(); }
+    catch (er) { $('#rerr').textContent = fehler(er); }
+  };
+  dlg.showModal(); f.querySelector('input[name="r_tag"]').focus();
+}
+
 async function personView(id) {
   const p = id ? must(await sb.from('personen').select('*').eq('id', id).single()) : { vorname: '', nachname: '', email: '', rolle: 'mitarbeitend', pensum: 100 };
   const chefs = isAdmin() ? must(await sb.from('personen').select('id,vorname,nachname,rolle').in('rolle', ['vorgesetzt', 'admin']).order('nachname')) : [];
   const wm = id ? must(await sb.from('wochenmuster').select('*').eq('person_id', id)) : [];
+  const regeln = id ? must(await sb.from('wochenplan_regeln').select('*').eq('person_id', id).order('erstellt')) : [];
   const versionen = [...new Set(wm.map(r => r.gueltig_ab))].sort().reverse();
   const akt = musterAm(wm), back = isAdmin() ? '#/admin' : '#/team';
   const jahr = new Date().getFullYear();
@@ -467,6 +568,10 @@ async function personView(id) {
     <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung eine neue Version mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben.</p>
     ${akt ? planTabelle(akt) : '<div class="empty">Noch kein Wochenplan.</div>'}
     <div class="btns" style="margin-top:14px"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>
+    <h3 style="margin-top:24px">Regeln (Rhythmen)</h3>
+    <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «jeden 1. und 3. Samstag im Monat arbeiten» oder «alle 2 Wochen Freitag frei».</p>
+    ${regelnHTML(regeln, true) || '<p class="small">Keine Regeln.</p>'}
+    <div class="btns" style="margin-top:12px"><button class="btn ghost" id="r_neu" type="button">Regel hinzufügen</button></div>
     ${versionen.length ? `<h3 style="margin-top:24px">Alle Versionen</h3><table class="tbl">${versionen.map(v => { const tot = wm.filter(r => r.gueltig_ab === v).reduce((a, r) => a + stunden(r), 0);
       return `<tr><td>ab ${fd(v)}${akt?.ab === v ? ' <span class="chip ok">aktuell</span>' : v > today() ? ' <span class="chip">geplant</span>' : ''}</td><td class="num">${hm(tot)} h</td><td class="num"><button class="btn ghost sm" data-delv="${v}">Löschen</button></td></tr>`; }).join('')}</table>` : ''}` : ''}
    ${id ? `<h2>Ferien ${jahr}</h2>${kontoHTML(konto)}${antraegeHTML(antr, false)}
@@ -569,6 +674,12 @@ async function personView(id) {
     };
     dlg.showModal(); $('#w_ab').focus();
   };
+  $('#r_neu').onclick = () => regelDialog(p, akt, () => personView(id));
+  document.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => {
+    if (!confirm('Regel löschen? Sie gilt dann auch rückwirkend nicht mehr. Soll sie nur ab einem Datum aufhören, lösche sie und erfasse sie neu mit Enddatum.')) return;
+    try { must(await sb.from('wochenplan_regeln').delete().eq('id', b.dataset.delr)); toast('Gelöscht'); personView(id); }
+    catch (er) { toast(fehler(er)); }
+  });
   document.querySelectorAll('[data-delv]').forEach(b => b.onclick = async () => {
     if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?`)) return;
     try { must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', b.dataset.delv)); toast('Gelöscht'); personView(id); }

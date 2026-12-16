@@ -120,7 +120,7 @@ app-room hat keine Schnittstelle. Eingetragen wird deshalb über den Browser, du
 Was auf die Liste kommt (Portal → app-room):
 - **Ferien genehmigt:** eintragen. Ganze Tage als «Ferien» (FE) von–bis. Erster Tag halb = «Nachmittag Frei» (NF), letzter Tag halb = «Vormittag Frei» (VF), beides mit **4 Stunden**, sonst stimmt das Auftragsbuch nicht. Ein einzelner halber Tag: Die Person wählt im Antrag Vormittag oder Nachmittag.
 - **Ferien storniert:** in app-room löschen. War noch nichts eingetragen, verschwindet der Punkt einfach.
-- **Wochenplan gespeichert oder gelöscht:** Die freien Tage (Mo–Sa ohne Arbeitszeit) als wöchentliche **Terminserie «Frei»** anpassen, eine Serie pro Version des Wochenplans. app-room verlangt ein Enddatum: bis zum Tag vor der nächsten Version, sonst bis 31.12.2030.
+- **Wochenplan oder Regel gespeichert oder gelöscht:** Die freien Tage ab heute als **Terminserie «Frei»** anpassen, bei Wochen-Rhythmen mit «alle n Wochen». Freie Tage aus Monatsregeln (z. B. «2. und 4. Samstag») kommen als einzelne Tage «Frei», bis Ende des nächsten Jahres. app-room verlangt ein Enddatum: bis zum nächsten Wechsel, sonst bis 31.12.2030.
 
 Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre Frei-Serien mit app-room. Abweichungen schreibt sie in die Notiz des Punkts, korrigiert aber nichts selbst. Andere Abwesenheiten (Krank, Berufsschule, ÜK, Feiertage) bleiben unberührt.
 
@@ -138,6 +138,20 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 ## 7. Dialoge in der Personenansicht
 
 Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt. Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
+
+## 8. Regeln (Rhythmen) im Wochenplan
+
+1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`).
+2. Unter Admin → Person (oder Team → Person) → **«Regel hinzufügen»**:
+   - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
+   - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
+   - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
+- Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
+- Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
+
+## 9. Ferien genehmigen
+
+Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender** (ein Hinweis oben führt hin, die Zahl steht beim Menüpunkt). Alte Links auf `#/ferien` öffnen ebenfalls diese Seite.
 
 ## Rollen
 
