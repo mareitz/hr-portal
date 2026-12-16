@@ -114,6 +114,7 @@ $('#logout').onclick = async () => { await sb.auth.signOut(); location.hash = ''
 
 async function route() {
   if (!me) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
   const h = location.hash.replace(/^#/, '') || '/';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', h === a.getAttribute('href').slice(1) || (h.startsWith('/person') && a.getAttribute('href') === (isAdmin() ? '#/admin' : '#/team'))));
   app.innerHTML = '<p class="small">Wird geladen …</p>';
@@ -148,13 +149,12 @@ async function homeView() {
    <h2 style="margin-top:8px">Ferien ${jahr}</h2>
    ${kontoHTML(konto)}
    <div class="btns" style="margin:16px 0 8px"><button class="btn" id="neu">Ferien beantragen</button></div>
-   <div id="antragbox"></div>
    ${antraegeHTML(antr, true)}
    <h2>Dein Wochenplan</h2>
    <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
    <h2>Feiertage ${jahr} (Thurgau)</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
-  $('#neu').onclick = () => antragForm($('#antragbox'), me, konto);
+  $('#neu').onclick = () => ferienDialog(konto, homeView);
   zurueckziehenButtons(homeView);
 }
 function planTabelle(akt) {
@@ -198,8 +198,24 @@ function zurueckziehenButtons(neuLaden) {
     catch (e) { toast(fehler(e)); }
   });
 }
+/* Modaler Dialog: wird beim Schliessen (Esc, Abbrechen, nach dem Speichern) wieder entfernt */
+function dialogAuf(titel, breit) {
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  const dlg = document.createElement('dialog');
+  dlg.className = 'dlg' + (breit ? ' breit' : '');
+  dlg.setAttribute('aria-label', titel);
+  dlg.innerHTML = '<div class="dlg-box"></div>';
+  document.body.append(dlg);
+  dlg.addEventListener('close', () => dlg.remove());
+  return dlg;
+}
+function ferienDialog(konto, nachher) {
+  const dlg = dialogAuf('Ferien beantragen');
+  antragForm(dlg.firstChild, me, konto, gesendet => { dlg.close(); if (gesendet) { offenZaehlen(); nachher(); } });
+  dlg.showModal(); $('#a_von').focus();
+}
 function antragForm(box, person, konto, fertig) {
-  box.innerHTML = `<form id="af" class="card form" style="margin-bottom:20px"><h3>Ferien beantragen</h3>
+  box.innerHTML = `<form id="af" class="card form"${fertig ? '' : ' style="margin-bottom:20px"'}><h3>Ferien beantragen</h3>
     <div class="fgrid">
      <div class="field"><label for="a_von">Von</label><input type="date" id="a_von" required></div>
      <div class="field"><label for="a_bis">Bis</label><input type="date" id="a_bis" required></div>
@@ -366,21 +382,14 @@ async function kalenderView() {
     ${leg('kz-arbeit kz-fe kz-ok', 'Ferien')}${leg('kz-arbeit kz-vf kz-ok', 'Ferien Vormittag')}${leg('kz-arbeit kz-nf kz-ok', 'Ferien Nachmittag')}
     ${leg('kz-arbeit kz-fe kz-antrag', 'Ferien beantragt')}${leg('kz-aus', 'nicht angestellt')}
    </div>
-   <p class="small">Ferien erscheinen nur an Arbeitstagen. Beantragte Ferien siehst du nur bei dir selbst und, als vorgesetzte Person, bei deinem Team.</p>
-   <dialog id="k_dlg" class="kal-dlg" aria-label="Absenz anfragen"><div id="k_box"></div></dialog>`;
+   <p class="small">Ferien erscheinen nur an Arbeitstagen. ${isAdmin() ? 'Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin; alle anderen sehen erst die genehmigten Ferien.' : 'Beantragte Ferien siehst du nur bei dir selbst' + (me.rolle === 'vorgesetzt' ? ' und bei deinem Team' : '') + '. Die anderen sehen deine Ferien erst, wenn sie genehmigt sind.'}</p>`;
   const geh = delta => { const d = new Date(j, m - 1 + delta, 1); kalMonat = ds(d).slice(0, 7); kalenderView(); };
   $('#k_zur').onclick = () => geh(-1);
   $('#k_vor').onclick = () => geh(1);
   if ($('#k_heute')) $('#k_heute').onclick = () => { kalMonat = heute.slice(0, 7); kalenderView(); };
   const wrap = $('.kal-wrap'), th = wrap?.querySelector('th.heute');
   if (th && th.offsetLeft + th.offsetWidth > wrap.clientWidth) wrap.scrollLeft = th.offsetLeft - wrap.clientWidth / 2; // heute nur bei Bedarf in die Mitte holen
-  const dlg = $('#k_dlg');
-  $('#k_neu').onclick = () => {
-    antragForm($('#k_box'), me, konto, gesendet => { dlg.close(); if (gesendet) { offenZaehlen(); kalenderView(); } });
-    $('#k_box .card').style.margin = '0';
-    dlg.showModal(); $('#a_von').focus();
-  };
-  dlg.addEventListener('close', () => { $('#k_box').innerHTML = ''; });
+  $('#k_neu').onclick = () => ferienDialog(konto, kalenderView);
 }
 
 /* ---------- app-room: genehmigte Ferien in den Abwesenheitskalender übertragen ---------- */
@@ -457,38 +466,38 @@ async function personView(id) {
    ${id ? `<h2>Wochenplan</h2>
     <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung eine neue Version mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben.</p>
     ${akt ? planTabelle(akt) : '<div class="empty">Noch kein Wochenplan.</div>'}
-    <h3 style="margin-top:24px">Neue Version erfassen</h3>
-    <form id="wf"><div class="field" style="max-width:240px"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${today()}" required></div>
-     <table class="wm"><thead><tr><th>Tag</th><th>Von</th><th>Bis</th><th class="opt">Von</th><th class="opt">Bis</th><th class="num">Std.</th></tr></thead><tbody>
-     ${DAYS.map((d, i) => { const r = akt?.tage[i]; return `<tr data-d="${i + 1}"><td class="d">${d}</td>
-       <td><input type="time" class="v1" value="${esc(r?.von1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von"></td><td><input type="time" class="b1" value="${esc(r?.bis1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis"></td>
-       <td class="opt"><input type="time" class="v2" value="${esc(r?.von2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von (2. Block)"></td><td class="opt"><input type="time" class="b2" value="${esc(r?.bis2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis (2. Block)"></td>
-       <td class="num t"></td></tr>`; }).join('')}
-     </tbody><tfoot><tr><td></td><td colspan="4" class="small">Total pro Woche</td><td class="num t" id="w_tot"></td></tr></tfoot></table>
-     <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p>
-     <div class="btns"><button class="btn" type="submit">Version speichern</button></div><div class="err" id="werr" role="alert"></div></form>
+    <div class="btns" style="margin-top:14px"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>
     ${versionen.length ? `<h3 style="margin-top:24px">Alle Versionen</h3><table class="tbl">${versionen.map(v => { const tot = wm.filter(r => r.gueltig_ab === v).reduce((a, r) => a + stunden(r), 0);
       return `<tr><td>ab ${fd(v)}${akt?.ab === v ? ' <span class="chip ok">aktuell</span>' : v > today() ? ' <span class="chip">geplant</span>' : ''}</td><td class="num">${hm(tot)} h</td><td class="num"><button class="btn ghost sm" data-delv="${v}">Löschen</button></td></tr>`; }).join('')}</table>` : ''}` : ''}
    ${id ? `<h2>Ferien ${jahr}</h2>${kontoHTML(konto)}${antraegeHTML(antr, false)}
     <h3 style="margin-top:24px">Korrekturen und Übertrag</h3>
     ${korr.length ? `<table class="tbl"><thead><tr><th>Jahr</th><th>Art</th><th class="num">Tage</th><th>Bemerkung</th><th></th></tr></thead><tbody>${korr.map(k => `<tr><td>${k.jahr}</td><td>${k.art === 'uebertrag' ? 'Übertrag' : 'Korrektur'}</td><td class="num">${Number(k.tage) > 0 ? '+' : ''}${n1(k.tage)}</td><td>${esc(k.bemerkung)}</td><td class="num">${isAdmin() ? `<button class="btn ghost sm" data-delk="${k.id}">Löschen</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Keine.</p>'}
-    ${isAdmin() ? `<form id="kf" class="form" style="margin-top:12px"><div class="fgrid">
-      <div class="field"><label for="k_j">Jahr</label><input type="number" id="k_j" value="${jahr}" min="2000" max="2100" required></div>
-      <div class="field"><label for="k_a">Art</label><select id="k_a"><option value="korrektur">Korrektur (verfällt nicht)</option><option value="uebertrag">Übertrag aus dem Vorjahr (verfällt Ende Februar)</option></select></div>
-      <div class="field"><label for="k_t">Tage (+ oder −)</label><input type="number" id="k_t" step="0.5" required></div>
-      <div class="field"><label for="k_b">Bemerkung</label><input type="text" id="k_b" maxlength="500" required></div>
-     </div><button class="btn ghost" type="submit">Korrektur speichern</button><div class="err" id="kerr" role="alert"></div></form>
-     <p class="small">Ab ${esc(EIN.ferien_start_jahr)} wird der Übertrag automatisch aus dem Vorjahr berechnet. Resttage aus früheren Jahren hier als «Übertrag» erfassen.</p>` : ''}` : ''}`;
+    ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}` : ''}`;
 
   if (id && isAdmin()) {
-    $('#kf').onsubmit = async e => {
-      e.preventDefault(); $('#kerr').textContent = '';
-      try { must(await sb.from('ferien_korrekturen').insert({ person_id: id, jahr: +$('#k_j').value, art: $('#k_a').value, tage: +$('#k_t').value, bemerkung: $('#k_b').value.trim() })); toast('Gespeichert'); personView(id); }
-      catch (er) { $('#kerr').textContent = fehler(er); }
+    $('#k_neu_k').onclick = () => {
+      const dlg = dialogAuf('Korrektur oder Übertrag erfassen');
+      dlg.firstChild.innerHTML = `<form id="kf" class="card form"><h3>Korrektur oder Übertrag erfassen</h3><p class="small">${esc(name(p))}</p>
+       <div class="fgrid">
+        <div class="field"><label for="k_j">Jahr</label><input type="number" id="k_j" value="${jahr}" min="2000" max="2100" required></div>
+        <div class="field"><label for="k_a">Art</label><select id="k_a"><option value="korrektur">Korrektur (verfällt nicht)</option><option value="uebertrag">Übertrag aus dem Vorjahr (verfällt Ende Februar)</option></select></div>
+        <div class="field"><label for="k_t">Tage (+ oder −)</label><input type="number" id="k_t" step="0.5" required></div>
+        <div class="field"><label for="k_b">Bemerkung</label><input type="text" id="k_b" maxlength="500" required></div>
+       </div>
+       <p class="small">Ab ${esc(EIN.ferien_start_jahr)} wird der Übertrag automatisch aus dem Vorjahr berechnet. Resttage aus früheren Jahren hier als «Übertrag» erfassen.</p>
+       <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Speichern</button><button class="btn ghost" type="button" id="k_abbr">Abbrechen</button></div>
+       <div class="err" id="kerr" role="alert"></div></form>`;
+      $('#k_abbr').onclick = () => dlg.close();
+      $('#kf').onsubmit = async e => {
+        e.preventDefault(); $('#kerr').textContent = '';
+        try { must(await sb.from('ferien_korrekturen').insert({ person_id: id, jahr: +$('#k_j').value, art: $('#k_a').value, tage: +$('#k_t').value, bemerkung: $('#k_b').value.trim() })); dlg.close(); toast('Gespeichert'); personView(id); }
+        catch (er) { $('#kerr').textContent = fehler(er); }
+      };
+      dlg.showModal(); $('#k_t').focus();
     };
     document.querySelectorAll('[data-delk]').forEach(b => b.onclick = async () => {
       if (!confirm('Korrektur löschen?')) return;
-      try { must(await sb.from('ferien_korrekturen').delete().eq('id', b.dataset.delk)); toast('Gelöscht'); personView(id); } catch (er) { $('#kerr').textContent = fehler(er); }
+      try { must(await sb.from('ferien_korrekturen').delete().eq('id', b.dataset.delk)); toast('Gelöscht'); personView(id); } catch (er) { toast(fehler(er)); }
     });
   }
 
@@ -512,43 +521,58 @@ async function personView(id) {
   }
   if (!id) return;
 
-  const wf = $('#wf');
-  const calc = () => {
-    let tot = 0;
-    wf.querySelectorAll('tbody tr').forEach(tr => {
-      const g = c => tr.querySelector(c).value || null;
-      const h = stunden({ von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') });
-      tr.classList.toggle('off', !g('.v1'));
-      tr.querySelector('.t').textContent = h > 0 ? hm(h) : (g('.v1') ? '?' : 'frei');
-      tot += Math.max(0, h);
-    });
-    const diff = tot - sollWoche(p);
-    $('#w_tot').innerHTML = `<b>${hm(tot)} h</b>${Math.abs(diff) >= 0.25 ? ` <span class="warn">${diff > 0 ? '+' : '−'}${hm(Math.abs(diff))} zum Soll</span>` : ' <span class="okc">✓</span>'}`;
-  };
-  wf.addEventListener('input', calc); calc();
-  wf.onsubmit = async e => {
-    e.preventDefault(); $('#werr').textContent = '';
-    const ab = $('#w_ab').value;
-    const rows = [...wf.querySelectorAll('tbody tr')].map(tr => {
-      const g = c => tr.querySelector(c).value || null;
-      const r = { person_id: id, gueltig_ab: ab, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
-      if (!r.von1 || !r.bis1) { r.von1 = r.bis1 = r.von2 = r.bis2 = null; }
-      if (!r.von2 || !r.bis2) { r.von2 = r.bis2 = null; }
-      return r;
-    });
-    const bad = rows.find(r => (r.von1 && r.bis1 <= r.von1) || (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)));
-    if (bad) { $('#werr').textContent = `${DAYS_L[bad.wochentag - 1]}: Die Zeiten passen nicht (Ende vor Beginn oder Blöcke überschneiden sich).`; return; }
-    if (versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Überschreiben?`)) return;
-    try {
-      must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', ab));
-      must(await sb.from('wochenmuster').insert(rows));
-      toast('Wochenplan gespeichert'); personView(id);
-    } catch (er) { $('#werr').textContent = fehler(er); }
+  $('#w_neu').onclick = () => {
+    const dlg = dialogAuf('Neue Wochenplan-Version erfassen', true);
+    dlg.firstChild.innerHTML = `<form id="wf" class="card form"><h3>Neue Wochenplan-Version</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Vorausgefüllt mit dem aktuellen Plan; ein Tag ohne Zeiten ist frei.</p>
+     <div class="field" style="max-width:240px"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${today()}" required></div>
+     <table class="wm"><thead><tr><th>Tag</th><th>Von</th><th>Bis</th><th class="opt">Von</th><th class="opt">Bis</th><th class="num">Std.</th></tr></thead><tbody>
+     ${DAYS.map((d, i) => { const r = akt?.tage[i]; return `<tr data-d="${i + 1}"><td class="d">${d}</td>
+       <td><input type="time" class="v1" value="${esc(r?.von1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von"></td><td><input type="time" class="b1" value="${esc(r?.bis1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis"></td>
+       <td class="opt"><input type="time" class="v2" value="${esc(r?.von2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von (2. Block)"></td><td class="opt"><input type="time" class="b2" value="${esc(r?.bis2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis (2. Block)"></td>
+       <td class="num t"></td></tr>`; }).join('')}
+     </tbody><tfoot><tr><td></td><td colspan="4" class="small">Total pro Woche</td><td class="num t" id="w_tot"></td></tr></tfoot></table>
+     <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p>
+     <div class="btns"><button class="btn" type="submit">Version speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></form>`;
+    $('#w_abbr').onclick = () => dlg.close();
+    const wf = $('#wf');
+    const calc = () => {
+      let tot = 0;
+      wf.querySelectorAll('tbody tr').forEach(tr => {
+        const g = c => tr.querySelector(c).value || null;
+        const h = stunden({ von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') });
+        tr.classList.toggle('off', !g('.v1'));
+        tr.querySelector('.t').textContent = h > 0 ? hm(h) : (g('.v1') ? '?' : 'frei');
+        tot += Math.max(0, h);
+      });
+      const diff = tot - sollWoche(p);
+      $('#w_tot').innerHTML = `<b>${hm(tot)} h</b>${Math.abs(diff) >= 0.25 ? ` <span class="warn">${diff > 0 ? '+' : '−'}${hm(Math.abs(diff))} zum Soll</span>` : ' <span class="okc">✓</span>'}`;
+    };
+    wf.addEventListener('input', calc); calc();
+    wf.onsubmit = async e => {
+      e.preventDefault(); $('#werr').textContent = '';
+      const ab = $('#w_ab').value;
+      const rows = [...wf.querySelectorAll('tbody tr')].map(tr => {
+        const g = c => tr.querySelector(c).value || null;
+        const r = { person_id: id, gueltig_ab: ab, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
+        if (!r.von1 || !r.bis1) { r.von1 = r.bis1 = r.von2 = r.bis2 = null; }
+        if (!r.von2 || !r.bis2) { r.von2 = r.bis2 = null; }
+        return r;
+      });
+      const bad = rows.find(r => (r.von1 && r.bis1 <= r.von1) || (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)));
+      if (bad) { $('#werr').textContent = `${DAYS_L[bad.wochentag - 1]}: Die Zeiten passen nicht (Ende vor Beginn oder Blöcke überschneiden sich).`; return; }
+      if (versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Überschreiben?`)) return;
+      try {
+        must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', ab));
+        must(await sb.from('wochenmuster').insert(rows));
+        dlg.close(); toast('Wochenplan gespeichert'); personView(id);
+      } catch (er) { $('#werr').textContent = fehler(er); }
+    };
+    dlg.showModal(); $('#w_ab').focus();
   };
   document.querySelectorAll('[data-delv]').forEach(b => b.onclick = async () => {
     if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?`)) return;
     try { must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', b.dataset.delv)); toast('Gelöscht'); personView(id); }
-    catch (er) { $('#werr').textContent = fehler(er); }
+    catch (er) { toast(fehler(er)); }
   });
 }
 

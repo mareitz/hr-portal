@@ -54,5 +54,7 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 .legende{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0 6px;font-size:14px}
 .leg{display:inline-flex;align-items:center;gap:7px}
 .leg i{display:inline-block;width:22px;height:16px;border:1px solid var(--line);border-radius:3px}
-.kal-dlg{border:0;border-radius:16px;padding:0;width:min(560px,94vw);background:var(--card);color:var(--ink)}
-.kal-dlg::backdrop{background:rgb(0 0 0 / .4)}
+.dlg{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:92vh;overflow:auto;background:var(--card);color:var(--ink)}
+.dlg.breit{width:min(760px,96vw)}
+.dlg::backdrop{background:rgb(0 0 0 / .4)}
+.dlg .card{margin:0}

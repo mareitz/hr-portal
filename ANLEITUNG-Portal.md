@@ -133,7 +133,11 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 - **Grün:** genehmigte Ferien, bei halben Tagen nur zur Hälfte (links Vormittag, rechts Nachmittag). **Gelb gestreift:** beantragte Ferien.
 - Ferien erscheinen nur an Arbeitstagen.
 - **Sichtbarkeit:** Arbeitstage, freie Tage und genehmigte Ferien sehen alle. Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin. Bemerkungen zu Anträgen erscheinen im Kalender nie.
-- **«Absenz anfragen»** öffnet den Ferienantrag als Dialog.
+- **«Absenz anfragen»** öffnet den Ferienantrag als Dialog, genau wie «Ferien beantragen» auf der Übersicht.
+
+## 7. Dialoge in der Personenansicht
+
+Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt. Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
 
 ## Rollen
 
