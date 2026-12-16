@@ -86,7 +86,8 @@ create trigger zeit_korrektur_von before insert on public.zeit_korrekturen
   for each row execute function public.zeit_korrektur_von();
 
 -- ---------------------------------------------------------------------
--- Geplante Stunden an einem Tag (Regeln vor Wochenplan; ohne Plan Mo–Fr
+-- Geplante Stunden an einem Tag (Regeln vor Wochenplan; vor der ersten
+-- Version gilt die erste Version; ganz ohne Plan Mo–Fr
 -- das Tagessoll). Feiertage, Ferien, Eintritt/Austritt nicht berücksichtigt.
 -- ---------------------------------------------------------------------
 create or replace function public.plan_stunden(p uuid, d date)
@@ -104,7 +105,7 @@ returns numeric language sql stable security definer set search_path = public as
                  then case when h.wd <= 5 then (select e.vollzeit_stunden / 5 from einstellungen e where e.id = 1) * pr.pensum / 100 else 0 end
                  else coalesce((select extract(epoch from (w.bis1 - w.von1)) / 3600 + coalesce(extract(epoch from (w.bis2 - w.von2)) / 3600, 0)
                                   from wochenmuster w where w.person_id = p and w.gueltig_ab = v.v and w.wochentag = h.wd and w.von1 is not null), 0) end
-       from personen pr, (select max(gueltig_ab) as v from wochenmuster where person_id = p and gueltig_ab <= d) v
+       from personen pr, (select coalesce(max(gueltig_ab) filter (where gueltig_ab <= d), min(gueltig_ab)) as v from wochenmuster where person_id = p) v
       where pr.id = p)
   ) end from h
   where p = public.ich() or public.ist_chef_von(p) or public.ist_admin() or auth.uid() is null;

@@ -46,6 +46,7 @@ returns boolean language sql immutable as $$
 $$;
 
 -- Arbeitet die Person am Tag d? (Feiertage, Eintritt/Austritt und Ferien nicht berücksichtigt)
+-- Vor der ersten Wochenplan-Version gilt die erste Version.
 create or replace function public.ist_arbeitstag(p uuid, d date)
 returns boolean language sql stable security definer set search_path = public as $$
   select case when extract(isodow from d) = 7 then false else coalesce(
@@ -57,7 +58,7 @@ returns boolean language sql stable security definer set search_path = public as
     (select case when v.v is null then extract(isodow from d) <= 5
                  else exists (select 1 from wochenmuster w where w.person_id = p and w.gueltig_ab = v.v
                                 and w.wochentag = extract(isodow from d) and w.von1 is not null) end
-       from (select max(gueltig_ab) as v from wochenmuster where person_id = p and gueltig_ab <= d) v)
+       from (select coalesce(max(gueltig_ab) filter (where gueltig_ab <= d), min(gueltig_ab)) as v from wochenmuster where person_id = p) v)
   ) end;
 $$;
 
