@@ -85,6 +85,11 @@ Die **Object-ID** findet man unter **Enterprise applications → Personalportal 
 
 5. Testen: im Portal mit einer erfassten Adresse anmelden. Kommt keine Mail, unter **Edge Functions → send-email → Logs** nachsehen.
 
+### 3d. Anmeldelink an Mitarbeitende
+
+- Beim Anlegen einer Person verschickt das Portal den Anmeldelink automatisch (Häkchen im Formular). Später geht es unter Admin → Person → **«Anmeldelink senden»**.
+- Der Link ist eine Stunde gültig. Danach fordert die Person auf der Anmeldeseite selbst einen neuen an.
+
 ## 4. Ferien (Etappe 2)
 
 1. **SQL Editor:** [`supabase/portal-ferien.sql`](supabase/portal-ferien.sql) ausführen. Die Datei kann mehrfach ausgeführt werden.

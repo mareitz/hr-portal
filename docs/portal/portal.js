@@ -57,6 +57,9 @@ function musterAm(rows, stichtag = today()) {
   return { ab: v, tage: DAYS.map((_, i) => rows.find(r => r.gueltig_ab === v && r.wochentag === i + 1) || null) };
 }
 
+/* Anmeldelink per Mail (Selbstanmeldung und Einladung durch den Admin; die eigene Anmeldung bleibt bestehen) */
+const linkSenden = email => sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
+
 /* ---------- Login ---------- */
 function loginView(msg) {
   $('#nav').hidden = true; $('#logout').hidden = true; $('#who').textContent = '';
@@ -67,7 +70,7 @@ function loginView(msg) {
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const email = $('#em').value.trim().toLowerCase(), b = e.submitter; b.disabled = true; $('#lerr').textContent = '';
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
+    const { error } = await linkSenden(email);
     b.disabled = false;
     if (error) { $('#lerr').textContent = fehler(error); return; }
     codeView(email);
@@ -815,7 +818,7 @@ async function personView(id) {
   const ro = !isAdmin() ? 'disabled' : '';
 
   app.innerHTML = `<p><a href="${back}" class="small">← zurück</a></p><h1>${id ? esc(name(p)) : 'Neue Person'}</h1>
-   ${id && !p.user_id ? '<p class="sub">Hat sich noch nie angemeldet. Sie kann sich mit ihrer E-Mail-Adresse unter dieser Seite anmelden.</p>' : '<p class="sub"></p>'}
+   ${id && !p.user_id ? `<p class="sub">Hat sich noch nie angemeldet. ${isAdmin() ? 'Mit «Anmeldelink senden» erhält sie eine Mail zum Anmelden. ' : ''}Sie kann den Link auch selbst auf der Anmeldeseite anfordern.</p>` : '<p class="sub"></p>'}
    <form id="pf" class="form">
     <div class="fgrid">
      <div class="field"><label for="p_vn">Vorname</label><input type="text" id="p_vn" value="${esc(p.vorname)}" required ${ro}></div>
@@ -829,7 +832,8 @@ async function personView(id) {
      <div class="field"><label for="p_fa">Ferientage pro Jahr (leer = ${n1(Number(EIN.ferientage_vollzeit))} × Pensum)</label><input type="number" id="p_fa" min="0" max="60" step="0.5" value="${esc(p.ferien_anspruch ?? '')}" ${ro}></div>
      <div class="field"><label for="p_ar">Nummer in app-room (leer = Zuordnung über den Namen)</label><input type="number" id="p_ar" min="1" step="1" value="${esc(p.approom_nr ?? '')}" ${ro}></div>
     </div>
-    ${isAdmin() ? `<div class="btns"><button class="btn" type="submit">${id ? 'Speichern' : 'Person anlegen'}</button>${id && p.user_id !== me.user_id ? '<button class="btn ghost" type="button" id="del">Person löschen</button>' : ''}</div>` : ''}
+    ${isAdmin() && !id ? '<div class="field"><label><input type="checkbox" id="p_link" checked> Anmeldelink gleich per Mail senden (eine Stunde gültig)</label></div>' : ''}
+    ${isAdmin() ? `<div class="btns"><button class="btn" type="submit">${id ? 'Speichern' : 'Person anlegen'}</button>${id ? '<button class="btn ghost" type="button" id="p_mail">Anmeldelink senden</button>' : ''}${id && p.user_id !== me.user_id ? '<button class="btn ghost" type="button" id="del">Person löschen</button>' : ''}</div>` : ''}
     <div class="err" id="perr" role="alert"></div>
    </form>
    ${id ? `<h2>Wochenplan</h2>
@@ -911,8 +915,22 @@ async function personView(id) {
       try {
         const saved = must(id ? await sb.from('personen').update(rec).eq('id', id).select().single() : await sb.from('personen').insert(rec).select().single());
         if (saved.id === me.id) me = saved;
-        toast('Gespeichert'); id ? personView(id) : location.hash = '#/person/' + saved.id;
+        let text = 'Gespeichert';
+        if (!id && $('#p_link').checked) {
+          const { error } = await linkSenden(saved.email);
+          if (error) alert('Die Person ist angelegt, aber der Anmeldelink wurde nicht verschickt: ' + fehler(error));
+          else text = 'Angelegt, Anmeldelink verschickt';
+        }
+        toast(text); id ? personView(id) : location.hash = '#/person/' + saved.id;
       } catch (er) { $('#perr').textContent = fehler(er); }
+    };
+    const pm = $('#p_mail');
+    if (pm) pm.onclick = async () => {
+      if (!confirm(`Anmeldelink an ${p.email} senden? Er ist eine Stunde gültig.`)) return;
+      pm.disabled = true; $('#perr').textContent = '';
+      const { error } = await linkSenden(p.email);
+      pm.disabled = false;
+      if (error) $('#perr').textContent = fehler(error); else toast('Anmeldelink verschickt');
     };
     const del = $('#del');
     if (del) del.onclick = async () => {
