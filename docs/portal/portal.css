@@ -106,3 +106,5 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 @media(pointer:coarse){.zh{height:14px}.zh::after{opacity:.6;top:5px}}
 .zprj{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0}
 .zprj span::before{content:'';display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);margin-right:6px}
+.wr-k .kurzt{color:var(--ink);font-weight:600}
+.kal th.kurz{box-shadow:inset 0 -3px 0 var(--yel);cursor:help}

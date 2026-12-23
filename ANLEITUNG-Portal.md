@@ -166,6 +166,7 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 
 **So rechnet das Portal**
 - **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferien senken es um genau die Stunden, die laut Einsatzplan geplant waren; der Saldo ändert sich durch Ferien also nie. Daraus ergeben sich Monats- und Jahressoll.
+- **Verkürzte Arbeitstage:** Am 24.12., am 31.12., am Gründonnerstag und am Mittwoch vor Auffahrt sinkt das Soll um 1 h × Pensum (nur Mo–Fr). Weil um 16:00 geschlossen wird, enden die vorausgefüllten Einträge spätestens dann. Was danach zum Soll fehlt, bleibt als Minus im Saldo. Kalender und Zeiten zeigen den Hinweis beim Tag. Tage, Arbeitsschluss und Stunden stehen in der Funktion `kurztage` in `portal-wochenansicht.sql`.
 - **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan und Regeln (Feiertage und Ferien = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
 - **Saldo:** Gearbeitet − Soll ab dem Startdatum, plus Korrekturen.
 

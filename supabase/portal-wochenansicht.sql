@@ -14,6 +14,8 @@
 --     wird geleert, das Soll bleibt, der Saldo sinkt um die geplanten
 --     Stunden. Das Ferienguthaben bleibt unberührt. Wird nicht in die
 --     Liste «app-room» aufgenommen.
+--   • Verkürzte Arbeitstage (24.12., 31.12., Gründonnerstag, Mittwoch vor
+--     Auffahrt): Soll 1 h × Pensum tiefer, Einträge enden um 16:00.
 --   • Kalender: Arbeitszeiten laut Einsatzplan für die Wochenansicht.
 -- Im Supabase SQL Editor nach portal-zeiten.sql ausführen.
 -- Kann mehrfach ausgeführt werden. Wird eine frühere
@@ -56,7 +58,7 @@ $$;
 
 -- Regeln vor Wochenplan; vor der ersten Version gilt die erste; ganz ohne
 -- Plan Mo–Fr das Tagessoll ab 08:00 mit einer Stunde Mittag ab 12:00.
-create or replace function public._plan_bloecke(p uuid, d date)
+create or replace function public._plan_bloecke_roh(p uuid, d date)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare wd smallint := extract(isodow from d)::smallint; r record; v date; mi int;
 begin
@@ -77,6 +79,29 @@ begin
   select round(e.vollzeit_stunden / 5 * pr.pensum / 100 * 60)::int into mi from personen pr, einstellungen e where pr.id = p and e.id = 1;
   if mi <= 240 then return _bloecke('08:00', time '08:00' + make_interval(mins => mi), null, null); end if;
   return _bloecke('08:00', '12:00', '13:00', time '13:00' + make_interval(mins => mi - 240));
+end $$;
+
+-- Verkürzte Arbeitstage: Arbeitsschluss und Stunden, um die das Tagessoll bei 100 % sinkt
+create or replace function public.kurztage(j int)
+returns table (datum date, name text, schluss time, weniger numeric)
+language sql immutable set search_path = public as $$
+  select v.datum, v.name, time '16:00', 1::numeric from (values
+    (ostersonntag(j) - 3,   'Gründonnerstag'),
+    (ostersonntag(j) + 38,  'Mittwoch vor Auffahrt'),
+    (make_date(j, 12, 24),  'Heiligabend'),
+    (make_date(j, 12, 31),  'Silvester')
+  ) v(datum, name) order by 1;
+$$;
+
+-- Einsatzplan mit früherem Arbeitsschluss an verkürzten Tagen
+create or replace function public._plan_bloecke(p uuid, d date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare b jsonb := _plan_bloecke_roh(p, d); s time;
+begin
+  select k.schluss into s from kurztage(extract(year from d)::int) k where k.datum = d;
+  if s is null then return b; end if;
+  return coalesce((select jsonb_agg(case when (x ->> 'bis')::time > s then jsonb_set(x, '{bis}', to_jsonb(left(s::text, 5))) else x end order by x ->> 'von')
+                     from jsonb_array_elements(b) x where (x ->> 'von')::time < s), '[]'::jsonb);
 end $$;
 
 -- Was an einem Tag gilt, wenn nichts erfasst ist: Plan minus Feiertag und genehmigte Ferien
@@ -109,7 +134,7 @@ create or replace function public.zeit_tage_detail(p uuid, d_von date, d_bis dat
 returns table (tag date, plan numeric, feiertag text, ferien numeric, angestellt boolean, soll numeric, ist numeric, erfasst boolean, bemerkung text)
 language sql stable security definer set search_path = public as $$
   with pe as (
-    select pr.eintritt, pr.austritt, (select e.vollzeit_stunden / 5 from einstellungen e where e.id = 1) * pr.pensum / 100 as ts
+    select pr.eintritt, pr.austritt, pr.pensum, (select e.vollzeit_stunden / 5 from einstellungen e where e.id = 1) * pr.pensum / 100 as ts
     from personen pr where pr.id = p
   ),
   t as (select g::date as d from generate_series(d_von, d_bis, interval '1 day') g),
@@ -130,7 +155,7 @@ language sql stable security definer set search_path = public as $$
     coalesce(fer.tage, 0),
     x.ang,
     round(case when not x.ang then 0
-               else (case when extract(isodow from t.d) <= 5 and ft.name is null then pe.ts else 0 end) - (case when fer.tage >= 1 then x.pl
+               else (case when extract(isodow from t.d) <= 5 and ft.name is null then pe.ts - coalesce(ku.weniger, 0) * pe.pensum / 100 else 0 end) - (case when fer.tage >= 1 then x.pl
                      when fer.tage > 0 then x.pl - public._bloecke_stunden(public._tag_bloecke(p, t.d)) else 0 end) end, 2),
     round(coalesce(zt.stunden, case
         when not x.ang or ft.name is not null or coalesce(fer.tage, 0) >= 1 then 0
@@ -139,7 +164,8 @@ language sql stable security definer set search_path = public as $$
     zt.person_id is not null,
     zt.bemerkung
   from t cross join pe
-  cross join lateral (select public.plan_stunden(p, t.d) as pl,
+  left join lateral (select k.weniger from public.kurztage(extract(year from t.d)::int) k where k.datum = t.d) ku on true
+  cross join lateral (select case when ku.weniger is null then public.plan_stunden(p, t.d) else public._bloecke_stunden(public._plan_bloecke(p, t.d)) end as pl,
                              (pe.eintritt is null or t.d >= pe.eintritt) and (pe.austritt is null or t.d <= pe.austritt) as ang,
                              exists (select 1 from ferien_antraege k where k.person_id = p and k.status = 'genehmigt'
                                        and k.art = 'kompensation' and t.d between k.von and k.bis) as komp) x
@@ -535,8 +561,10 @@ create policy auf_lesen on public.aufgaben for select to authenticated using (pu
 create policy auf_schreiben on public.aufgaben for all to authenticated
   using (public.ist_admin()) with check (public.ist_admin());
 
-revoke all on function public._bloecke(time, time, time, time), public._bloecke_stunden(jsonb), public._plan_bloecke(uuid, date), public._tag_bloecke(uuid, date)
-  from public, anon, authenticated;
+revoke all on function public._bloecke(time, time, time, time), public._bloecke_stunden(jsonb), public._plan_bloecke(uuid, date), public._tag_bloecke(uuid, date),
+  public._plan_bloecke_roh(uuid, date) from public, anon, authenticated;
+revoke all on function public.kurztage(int) from public, anon;
+grant execute on function public.kurztage(int) to authenticated;
 revoke all on function public.zeit_woche(uuid, date, date), public.zeit_bloecke_speichern(uuid, date, jsonb),
   public.projekte_auswertung(date, date), public.kalender_bloecke(date, date),
   public.absenz_stunden(uuid, date, date, boolean, boolean, text) from public, anon;

@@ -157,7 +157,8 @@ async function homeView() {
   ]);
   const akt = musterAm(wm);
   const ist = akt ? akt.tage.reduce((a, r) => a + stunden(r), 0) : 0;
-  const kommende = fei.filter(f => f.datum >= today());
+  const kt = await kurztage(jahr);
+  const kommende = [...fei, ...Object.entries(kt).map(([datum, k]) => ({ datum, name: `${k.name} (${k.kurz})` }))].filter(f => f.datum >= today()).sort((a, b) => a.datum < b.datum ? -1 : 1);
   const jahre = ferienJahre(antr), konten = [konto, ...await Promise.all(jahre.slice(1).map(j => sb.rpc('ferien_konto', { p: me.id, j }).then(must)))];
   app.innerHTML = `<h1>Hallo ${esc(me.vorname)}</h1><p class="sub">${esc(ROLLEN[me.rolle])} · Pensum ${n1(me.pensum)} %${chef ? ' · vorgesetzt: ' + esc(name(chef)) : ''}</p>
    <p>Stundensaldo bis heute: <b class="${vz(Number(saldo || 0))}">${hmV(Number(saldo || 0))} h</b> · <a href="#/zeiten">Zeiten erfassen</a></p>
@@ -166,7 +167,7 @@ async function homeView() {
    <h2>Dein Wochenplan</h2>
    <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
    ${regeln.some(r => !r.gueltig_bis || r.gueltig_bis >= today()) ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(regeln.filter(r => !r.gueltig_bis || r.gueltig_bis >= today()), false)}` : ''}
-   <h2>Feiertage ${jahr} (Thurgau)</h2>
+   <h2>Feiertage und verkürzte Arbeitstage ${jahr}</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
   $('#neu').onclick = () => ferienDialog(homeView);
   zurueckziehenButtons(homeView);
@@ -402,6 +403,13 @@ async function adminView() {
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 let kalMonat = null; // 'JJJJ-MM'
+// Verkürzte Arbeitstage eines Jahres: { 'JJJJ-MM-TT': {name, kurz, text} }
+const kurzCache = {};
+async function kurztage(...jahre) {
+  const l = await Promise.all([...new Set(jahre.map(Number))].map(j => kurzCache[j] ||= sb.rpc('kurztage', { j }).then(must).catch(e => { delete kurzCache[j]; throw e; })));
+  return Object.fromEntries(l.flat().map(k => { const bis = k.schluss.slice(0, 5), we = [0, 6].includes(pd(k.datum).getDay());
+    return [k.datum, { name: k.name, kurz: `verkürzt, bis ${bis}`, text: `${k.name}: verkürzter Arbeitstag, geöffnet bis ${bis} Uhr${we ? '' : `. Das Tagessoll ist bei 100 % ${hm(Number(k.weniger))} h tiefer`}` }]; }));
+}
 const KAL_TEXT = { arbeit: 'Arbeitstag', frei: 'frei', feiertag: 'Feiertag', aus: 'nicht angestellt' };
 const KOMP_TEXT = { FE: 'Überzeitkompensation', VF: 'Kompensation Vormittag (halber Tag)', NF: 'Kompensation Nachmittag (halber Tag)' };
 const ferText = t => (t.k ? KOMP_TEXT : FER_TEXT)[t.f];
@@ -418,13 +426,13 @@ async function kalenderView(zuGenehmigen) {
   if (!kalWoche) kalWoche = montag(today());
   const [j, m] = kalMonat.split('-').map(Number), woche = kalArt === 'woche';
   const daten = woche ? { feiertage: [], personen: [] } : must(await sb.rpc('kalender', { j, m })), kw = woche ? await kalWocheHTML() : null;
-  const n = new Date(j, m, 0).getDate(), heute = today();
+  const n = new Date(j, m, 0).getDate(), heute = today(), kt = await kurztage(j);
   const ft = Object.fromEntries(daten.feiertage.map(f => [f.datum, f.name]));
   const tage = Array.from({ length: n }, (_, i) => { const d = ds(new Date(j, m - 1, i + 1)); return { d, wt: new Date(j, m - 1, i + 1).getDay() }; });
-  const kopf = tage.map(t => `<th class="${t.wt === 0 || t.wt === 6 ? 'we' : ''}${t.d === heute ? ' heute' : ''}" title="${ft[t.d] ? esc(ft[t.d]) : ''}"><span>${WT[t.wt]}</span>${Number(t.d.slice(8))}</th>`).join('');
+  const kopf = tage.map(t => `<th class="${t.wt === 0 || t.wt === 6 ? 'we' : ''}${t.d === heute ? ' heute' : ''}${kt[t.d] ? ' kurz' : ''}" title="${esc(ft[t.d] || kt[t.d]?.text || '')}"><span>${WT[t.wt]}</span>${Number(t.d.slice(8))}</th>`).join('');
   const zeilen = daten.personen.map(p => `<tr${p.ich ? ' class="ich"' : ''}><th scope="row">${esc(p.name)}</th>${p.tage.map((t, i) => {
       const z = kalZelle(t), d = tage[i].d;
-      const tip = `${esc(p.name)}, ${WT[tage[i].wt]} ${fd(d)}: ${z.fer ? ferText(t) + (t.b ? ' (beantragt)' : '') : KAL_TEXT[t.a]}${ft[d] ? ' – ' + esc(ft[d]) : ''}`;
+      const tip = `${esc(p.name)}, ${WT[tage[i].wt]} ${fd(d)}: ${z.fer ? ferText(t) + (t.b ? ' (beantragt)' : '') : KAL_TEXT[t.a]}${ft[d] ? ' – ' + esc(ft[d]) : kt[d] ? ' – ' + esc(kt[d].text) : ''}`;
       return `<td class="${z.cls}${d === heute ? ' heute' : ''}" title="${tip}"><span class="sr">${tip}</span></td>`;
     }).join('')}</tr>`).join('');
   const leg = (cls, txt) => `<span class="leg"><i class="kz ${cls}"></i>${txt}</span>`;
@@ -436,6 +444,7 @@ async function kalenderView(zuGenehmigen) {
     ${leg('kz-arbeit kz-fe kz-ok', 'Ferien')}${leg('kz-arbeit kz-vf kz-ok', 'Ferien Vormittag')}${leg('kz-arbeit kz-nf kz-ok', 'Ferien Nachmittag')}
     ${leg('kz-arbeit kz-fe kz-ok kz-komp', 'Überzeitkompensation')}${leg('kz-arbeit kz-fe kz-antrag', 'beantragt')}${leg('kz-aus', 'nicht angestellt')}
    </div>
+   ${tage.some(t => kt[t.d]) ? `<p class="small">${tage.filter(t => kt[t.d]).map(t => `<b>${fd(t.d)}</b> ${esc(kt[t.d].text)}.`).join('<br>')}</p>` : ''}
    <p class="small">Absenzen erscheinen nur an Arbeitstagen. ${isAdmin() ? 'Beantragte Absenzen sehen nur die Person selbst, ihre vorgesetzte Person und der Admin; alle anderen sehen erst die genehmigten.' : 'Beantragte Absenzen siehst du nur bei dir selbst' + (me.rolle === 'vorgesetzt' ? ' und bei deinem Team' : '') + '. Die anderen sehen deine Absenzen erst, wenn sie genehmigt sind.'}</p>`}
    ${isChef() ? '<section id="k_gen" style="margin-top:28px"></section>' : ''}`;
   document.querySelectorAll('[data-art]').forEach(b => b.onclick = () => {
@@ -468,11 +477,12 @@ const tagPlus = (d, n) => { const x = pd(d); return ds(new Date(x.getFullYear(),
 const montag = d => tagPlus(d, -((pd(d).getDay() + 6) % 7));
 const wochenText = mo => { const so = tagPlus(mo, 6), a = pd(mo), b = pd(so); return `${a.getDate()}.${a.getMonth() !== b.getMonth() ? ' ' + MONATE[a.getMonth()] : ''}${a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : ''} – ${b.getDate()}. ${MONATE[b.getMonth()]} ${b.getFullYear()}`; };
 const farbe = i => `hsl(${(212 + i * 67) % 360} 62% 48%)`;
-// spalten: [{ d, kopf, inhalt, cls }]
+const kurzHTML = k => k ? `<small class="kurzt">${esc(k.kurz)}</small>` : '';
+// spalten: [{ d, kopf, inhalt, cls, tip }]
 function rasterHTML(spalten, breite) {
   const heute = today(), jetzt = new Date();
   return `<div class="wr" tabindex="-1"><div class="wr-g" style="--w:${breite}px;--h:${PXH}px">
-    <div class="wr-k wr-e"></div>${spalten.map(s => `<div class="wr-k${s.d === heute ? ' heute' : ''}"><b>${WT[pd(s.d).getDay()]} ${Number(s.d.slice(8))}.${Number(s.d.slice(5, 7))}.</b>${s.kopf || ''}</div>`).join('')}
+    <div class="wr-k wr-e"></div>${spalten.map(s => `<div class="wr-k${s.d === heute ? ' heute' : ''}"${s.tip ? ` title="${esc(s.tip)}"` : ''}><b>${WT[pd(s.d).getDay()]} ${Number(s.d.slice(8))}.${Number(s.d.slice(5, 7))}.</b>${s.kopf || ''}</div>`).join('')}
     <div class="wr-l wr-std">${Array.from({ length: 24 }, (_, h) => `<span style="top:${h * PXH}px">${h ? h + ':00' : ''}</span>`).join('')}</div>
     ${spalten.map(s => `<div class="wr-s ${s.cls || ''}${s.d === heute ? ' heute' : ''}" data-d="${s.d}">${s.d === heute ? `<i class="wr-j" style="top:${(jetzt.getHours() * 60 + jetzt.getMinutes()) / 60 * PXH}px"></i>` : ''}${s.inhalt}</div>`).join('')}
    </div></div>`;
@@ -496,6 +506,7 @@ async function kalWocheHTML() {
     k.feiertage.forEach(f => ft[f.datum] = f.name);
     k.personen.forEach(p => { P.set(p.id, p); p.tage.forEach((t, n) => T[p.id + monate[i] + '-' + pad(n + 1)] = t); });
   });
+  const kt = await kurztage(tage[0].slice(0, 4), tage[6].slice(0, 4));
   const B = {}; bl.forEach(x => B[x.person_id + x.tag] = x.bloecke);
   const pers = [...P.values()].sort((a, b) => (b.ich - a.ich) || a.name.localeCompare(b.name, 'de')).map((p, i) => ({ ...p, farbe: farbe(i) }))
     .filter(p => tage.some(d => T[p.id + d] && T[p.id + d].a !== 'aus'));
@@ -510,7 +521,7 @@ async function kalWocheHTML() {
       const tip = `${p.name}, ${WT[pd(d).getDay()]} ${fd(d)}: ${b.von}–${b.bis}${beantragt ? ' (' + ferText(t) + ' beantragt)' : ''}`;
       return `<div class="kb${n > 2 ? ' schmal' : ''}${beantragt ? ' beantragt' : ''}" style="${lage(b)};left:${i / n * 100}%;width:${100 / n}%;--c:${p.farbe}" title="${esc(tip)}"><div><b>${esc(kurz(p.name))}</b> <span>${b.von}–${b.bis}</span></div></div>`;
     }).join('')).join('');
-    return { d, inhalt, cls: ft[d] ? 'aus' : '', kopf: ft[d] ? `<small>${esc(ft[d])}</small>` : `<small>${n ? `${n} ${n === 1 ? 'Person arbeitet' : 'Personen arbeiten'}` : 'niemand arbeitet'}</small><div class="wr-u">` + (sicht.length > 1 && sicht.every(p => T[p.id + d]?.a === 'frei') ? '<b>Alle frei</b>' : gruppe('Frei', t => t.a === 'frei')) + gruppe('Ferien', t => t.a === 'arbeit' && t.f === 'FE' && !t.b && !t.k) + gruppe('½ Tag Ferien', t => t.a === 'arbeit' && t.f && t.f !== 'FE' && !t.b && !t.k) + gruppe('Kompensation', t => t.a === 'arbeit' && t.f === 'FE' && !t.b && t.k) + gruppe('½ Tag Kompensation', t => t.a === 'arbeit' && t.f && t.f !== 'FE' && !t.b && t.k) + gruppe('Ferien beantragt', t => t.a === 'arbeit' && t.f && t.b && !t.k) + gruppe('Kompensation beantragt', t => t.a === 'arbeit' && t.f && t.b && t.k) + '</div>' };
+    return { d, inhalt, tip: ft[d] ? '' : kt[d]?.text, cls: ft[d] ? 'aus' : '', kopf: ft[d] ? `<small>${esc(ft[d])}</small>` : `<small>${n ? `${n} ${n === 1 ? 'Person arbeitet' : 'Personen arbeiten'}` : 'niemand arbeitet'}</small>${kurzHTML(kt[d])}<div class="wr-u">` + (sicht.length > 1 && sicht.every(p => T[p.id + d]?.a === 'frei') ? '<b>Alle frei</b>' : gruppe('Frei', t => t.a === 'frei')) + gruppe('Ferien', t => t.a === 'arbeit' && t.f === 'FE' && !t.b && !t.k) + gruppe('½ Tag Ferien', t => t.a === 'arbeit' && t.f && t.f !== 'FE' && !t.b && !t.k) + gruppe('Kompensation', t => t.a === 'arbeit' && t.f === 'FE' && !t.b && t.k) + gruppe('½ Tag Kompensation', t => t.a === 'arbeit' && t.f && t.f !== 'FE' && !t.b && t.k) + gruppe('Ferien beantragt', t => t.a === 'arbeit' && t.f && t.b && !t.k) + gruppe('Kompensation beantragt', t => t.a === 'arbeit' && t.f && t.b && t.k) + '</div>' };
   });
   return { erste, html: `<div class="kpers" role="group" aria-label="Mitarbeitende ein- und ausblenden">${pers.map(p => `<label style="--c:${p.farbe}"><input type="checkbox" data-kp="${p.id}" ${kalAus.has(p.id) ? '' : 'checked'}> ${esc(p.name)}</label>`).join('')}</div>
     ${pers.length ? rasterHTML(spalten, Math.max(120, max * 24)) : '<div class="empty">Keine Personen in dieser Woche.</div>'}` };
@@ -536,6 +547,7 @@ async function zeitenView(pid) {
   ]);
   const projekte = must(await sb.from('aufgaben').select('*').order('name')); // auch archivierte, für alte Einträge
   const PR = Object.fromEntries(projekte.map((a, i) => [a.id, { ...a, farbe: farbe(i + 1) }]));
+  const kt = await kurztage(zeitWoche.slice(0, 4), tagPlus(zeitWoche, 6).slice(0, 4));
   const heute = today(), T = Object.fromEntries(tage.map(t => [t.tag, t]));
   const pName = id => id ? PR[id]?.name || 'Projekt' : STD_PROJEKT;
   const offen = tage.filter(t => t.bearbeitbar);
@@ -548,7 +560,7 @@ async function zeitenView(pid) {
     const df = Number(t.ist) - Number(t.std), info = t.feiertag || (Number(t.ferien) >= 1 ? 'Ferien' : Number(t.ferien) > 0 ? '½ Tag Ferien' : t.kompensation ? (Number(t.std) ? '½ Tag Kompensation' : 'Kompensation') : !t.angestellt ? 'nicht angestellt' : !Number(t.std) && !t.erfasst ? 'frei' : '');
     return `<small>${info ? esc(info) + (Number(t.ist) ? ' · ' : '') : ''}${Number(t.ist) || (t.erfasst && !info) ? hm(Number(t.ist)) + ' h' : ''}${t.erfasst && Math.abs(df) > 0.004 ? ` <span class="${vz(df)}">${hmV(df)}</span>` : ''}</small>`;
   };
-  const spalten = tage.map(t => ({ d: t.tag, kopf: tagKopf(t), cls: (t.bearbeitbar ? 'offen' : 'zu') + (t.feiertag || Number(t.ferien) >= 1 ? ' aus' : ''), inhalt: t.bloecke.map((b, i) => blockHTML(t, b, i)).join('') }));
+  const spalten = tage.map(t => ({ d: t.tag, kopf: tagKopf(t) + (t.feiertag ? '' : kurzHTML(kt[t.tag])), tip: t.feiertag ? '' : kt[t.tag]?.text, cls: (t.bearbeitbar ? 'offen' : 'zu') + (t.feiertag || Number(t.ferien) >= 1 ? ' aus' : ''), inhalt: t.bloecke.map((b, i) => blockHTML(t, b, i)).join('') }));
   const wIst = tage.reduce((a, t) => a + Number(t.ist), 0), wStd = tage.reduce((a, t) => a + Number(t.std), 0);
   const erste = Math.min(24 * 60, ...tage.flatMap(t => t.bloecke.map(b => zuMin(b.von))));
 
@@ -584,7 +596,7 @@ async function zeitenView(pid) {
     <div class="stat"><small>Differenz ${MONATE[m - 1]}</small><b class="${vz(diffM)}">${hmV(diffM)} h</b></div>
     <div class="stat"><small>Saldo ${vergangen ? 'Ende ' + MONATE[m - 1] : 'bis heute'}</small><b class="${vz(Number(z.saldo_heute))}">${hmV(Number(z.saldo_heute))} h</b></div>
    </div>
-   <p class="small">Soll pro Werktag (Mo–Fr) ${hm(Number(z.tagessoll))} h bei ${n1(z.person.pensum)} %. Feiertage Mo–Fr und genehmigte Ferien senken das Soll, Ferien um die geplanten Stunden. Überzeitkompensation senkt den Saldo.
+   <p class="small">Soll pro Werktag (Mo–Fr) ${hm(Number(z.tagessoll))} h bei ${n1(z.person.pensum)} %. Feiertage Mo–Fr und genehmigte Ferien senken das Soll, verkürzte Arbeitstage um 1 h × Pensum, Ferien um die geplanten Stunden. Überzeitkompensation senkt den Saldo.
     Jahressoll ${j}: <b>${hm(Number(z.jahr.soll))} h</b>${heute.slice(0, 4) == j ? ` · bis heute Soll ${hm(Number(z.jahr.soll_bis_heute))} h, gearbeitet ${hm(Number(z.jahr.ist_bis_heute))} h` : ''}.</p>
    ${abw.length ? `<h3>Abweichungen vom Einsatzplan</h3><table class="tbl"><tbody>${abw.map(t => { const d = Number(t.ist) - Number(t.std); return `<tr class="rowlink" data-zw="${t.tag}"><td>${WT[pd(t.tag).getDay()]} ${fd(t.tag)}</td><td class="num">${hm(Number(t.ist))} h statt ${hm(Number(t.std))} h</td><td class="num ${vz(d)}">${hmV(d)}</td></tr>`; }).join('')}</tbody></table>` : ''}
    ${Object.keys(ps).length ? `<h3>Stunden auf Projekten</h3><p class="zprj">${Object.entries(ps).sort((a, b) => b[1] - a[1]).map(([id, h]) => `<span style="--c:${PR[id]?.farbe}">${esc(pName(id))} <b>${hm(h)} h</b></span>`).join('')}</p>` : ''}</section>
