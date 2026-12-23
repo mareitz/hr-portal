@@ -132,7 +132,7 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 ## 6. Kalender
 
 1. **SQL Editor:** `supabase/portal-kalender.sql` ausführen.
-2. Im Portal erscheint für alle der Menüpunkt **Kalender**: eine Monatsansicht mit einer Zeile pro Person.
+2. Im Portal erscheint für alle der Menüpunkt **Kalender**: eine Monatsansicht mit einer Zeile pro Person und eine Wochenansicht mit Stundenraster (wer arbeitet wann laut Einsatzplan, wer hat an welchem Tag frei; braucht `portal-wochenansicht.sql`).
 
 - **Weiss:** Arbeitstag laut Wochenplan (ohne Wochenplan: Mo–Fr). **Grau:** frei. **Grau gestreift:** Feiertag.
 - **Grün:** genehmigte Ferien, bei halben Tagen nur zur Hälfte (links Vormittag, rechts Nachmittag). **Gelb gestreift:** beantragte Ferien.
@@ -154,23 +154,36 @@ Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«
 - Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
 - Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
 
-## 9. Ferien genehmigen
+## 9. Absenzen genehmigen
 
 Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender** (ein Hinweis oben führt hin, die Zahl steht beim Menüpunkt). Alte Links auf `#/ferien` öffnen ebenfalls diese Seite.
 
 ## 10. Zeiten (Über- und Minusstunden)
 
-1. **SQL Editor:** `supabase/portal-zeiten.sql` ausführen (nach `portal-regeln.sql`).
-2. **Admin → Einstellungen:** «Stundensaldo zählt ab» setzen (Standard 1.1.2027). Bisherige Saldi pro Person unter Admin → Person → **«Stunden-Korrektur oder Übertrag erfassen»** eintragen.
-3. **Team → Aufgaben und Projekte:** Die vorgesetzte Person legt die Aufgaben für ihr Team fest. Aufgaben mit Stunden lassen sich nur archivieren, nicht löschen.
+1. **SQL Editor:** `supabase/portal-zeiten.sql` und danach `supabase/portal-wochenansicht.sql` ausführen (nach `portal-regeln.sql`).
+2. **Admin → Einstellungen:** «Stundensaldo zählt ab» setzen (aktuell 1.12.2026). Bisherige Saldi pro Person unter Admin → Person → **«Stunden-Korrektur oder Übertrag erfassen»** eintragen.
+3. **Admin → Projekte:** Nur der Admin legt Projekte an. Sie stehen allen Mitarbeitenden zur Auswahl. Projekte mit Stunden lassen sich nur archivieren, nicht löschen. Vorgesetzte sehen auf der Seite **Team**, wie viele Stunden ihr Team auf welche Projekte gebucht hat.
 
 **So rechnet das Portal**
-- **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferientage senken es ebenfalls (halber Tag = halb). Daraus ergeben sich Monats- und Jahressoll.
-- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan und Regeln (Feiertage und Ferien = 0). Nur Abweichungen werden eingetragen.
+- **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferien senken es um genau die Stunden, die laut Einsatzplan geplant waren; der Saldo ändert sich durch Ferien also nie. Daraus ergeben sich Monats- und Jahressoll.
+- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan und Regeln (Feiertage und Ferien = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
 - **Saldo:** Gearbeitet − Soll ab dem Startdatum, plus Korrekturen.
 
+**Überzeit kompensieren**
+- **Absenz anfragen → «Überzeit kompensieren»** (ganze oder halbe Tage). Genehmigt wird wie bei Ferien, im Kalender unter «Absenzen genehmigen».
+- Nach der Genehmigung ist der Tag leer, das Soll bleibt. Dadurch sinkt der Saldo um die geplanten Stunden. Das Ferienguthaben ändert sich nicht.
+- Reicht die Überzeit nicht, erscheint ein Hinweis; der Antrag bleibt möglich.
+- Kompensationstage kommen nicht auf die Liste «app-room».
+
+**Wochenansicht**
+- Jede Woche ist laut Einsatzplan mit Einträgen «Arbeit gemäss Einsatzplan» vorausgefüllt.
+- Oberen oder unteren Rand ziehen: Eintrag verlängern oder verkürzen (Schritte von 15 Minuten).
+- Doppelklick auf einen Eintrag (am Handy antippen): Beginn, Ende und Projekt ändern, löschen oder den ganzen Tag auf den Einsatzplan zurücksetzen.
+- Doppelklick auf eine freie Stelle oder «Eintrag hinzufügen»: neuer Eintrag. Einträge dürfen sich nicht überschneiden.
+- Jede Änderung wird sofort gespeichert. Ein geänderter Tag folgt späteren Änderungen am Einsatzplan nicht mehr.
+
 **Ablauf pro Monat**
-- Mitarbeitende tragen unter **Zeiten** Abweichungen ein und ordnen Stunden freiwillig Aufgaben zu (der Rest zählt als «Allgemein»).
+- Mitarbeitende passen unter **Zeiten** die Einträge an, wo sie vom Einsatzplan abgewichen sind, und wählen freiwillig ein Projekt.
 - Ab dem letzten Werktag des Monats bestätigen sie den Monat. Danach sind die Zeiten gesperrt; solange nicht genehmigt, können sie die Bestätigung zurücknehmen.
 - Die vorgesetzte Person genehmigt unten auf der Seite **Zeiten** oder weist mit Begründung zurück. Die Zahl wartender Monate steht beim Menüpunkt.
 - Genehmigte Monate sind festgeschrieben (spätere Änderungen am Wochenplan ändern sie nicht mehr). Nur der Admin kann sie wieder öffnen.
@@ -179,8 +192,8 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 
 | Rolle | Darf |
 |---|---|
-| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Liste «app-room» |
-| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren, Aufgaben festlegen, Zeiten des Teams genehmigen |
+| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Projekte, Liste «app-room» |
+| Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren, Zeiten des Teams genehmigen |
 | Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto, Zeiten erfassen und Monat bestätigen |
 
 ## Datenschutz

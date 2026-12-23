@@ -72,22 +72,25 @@ Deno.serve(async (req) => {
     const [ent] = a.entschieden_von ? await db(`personen?id=eq.${a.entschieden_von}&select=vorname,nachname`) : [null];
     const antwort = a.antwort ? `<p><b>Bemerkung:</b> ${esc(a.antwort)}</p>` : '';
 
+    const k = a.art === 'kompensation';
+    const was = k ? 'Überzeitkompensation' : 'Ferien', antrag = k ? 'Antrag auf Überzeitkompensation' : 'Ferienantrag', sind = k ? 'ist' : 'sind';
+
     if (a.status === 'beantragt') {
-      await sendMail(chefs.map(c => c.email), `Ferienantrag von ${name(p)}`, layout('Neuer Ferienantrag',
-        `<p>${esc(name(p))} beantragt Ferien:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${a.bemerkung ? `<p><b>Bemerkung:</b> ${esc(a.bemerkung)}</p>` : ''}`,
+      await sendMail(chefs.map(c => c.email), `${antrag} von ${name(p)}`, layout(`Neuer ${antrag}`,
+        `<p>${esc(name(p))} beantragt ${was}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${a.bemerkung ? `<p><b>Bemerkung:</b> ${esc(a.bemerkung)}</p>` : ''}`,
         PORTAL + '#/ferien', 'Antrag ansehen'));
     } else if (a.status === 'genehmigt' || a.status === 'abgelehnt') {
       const ok = a.status === 'genehmigt';
-      await sendMail([p.email], ok ? 'Deine Ferien sind genehmigt' : 'Dein Ferienantrag wurde abgelehnt', layout(ok ? 'Ferien genehmigt' : 'Ferienantrag abgelehnt',
-        `<p>Hallo ${esc(p.vorname)}</p><p>${ok ? 'Deine Ferien sind genehmigt' : 'Dein Ferienantrag wurde abgelehnt'}${ent ? ' von ' + esc(name(ent)) : ''}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}`,
+      await sendMail([p.email], ok ? `Deine ${was} ${sind} genehmigt` : `Dein ${antrag} wurde abgelehnt`, layout(ok ? `${was} genehmigt` : `${antrag} abgelehnt`,
+        `<p>Hallo ${esc(p.vorname)}</p><p>${ok ? `Deine ${was} ${sind} genehmigt` : `Dein ${antrag} wurde abgelehnt`}${ent ? ' von ' + esc(name(ent)) : ''}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}`,
         PORTAL, 'Zum Portal'));
     } else if (a.status === 'storniert') {
-      await sendMail([p.email], 'Deine Ferien wurden storniert', layout('Ferien storniert',
-        `<p>Hallo ${esc(p.vorname)}</p><p>Deine genehmigten Ferien wurden${ent ? ' von ' + esc(name(ent)) : ''} storniert:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}<p>Bei Fragen melde dich bitte direkt.</p>`,
+      await sendMail([p.email], `Deine ${was} ${k ? 'wurde' : 'wurden'} storniert`, layout(`${was} storniert`,
+        `<p>Hallo ${esc(p.vorname)}</p><p>Deine ${k ? 'genehmigte Überzeitkompensation wurde' : 'genehmigten Ferien wurden'}${ent ? ' von ' + esc(name(ent)) : ''} storniert:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}<p>Bei Fragen melde dich bitte direkt.</p>`,
         PORTAL, 'Zum Portal'));
     } else if (a.status === 'zurueckgezogen' && a.gemeldet === 'beantragt') {
-      await sendMail(chefs.map(c => c.email), `Ferienantrag zurückgezogen: ${name(p)}`, layout('Ferienantrag zurückgezogen',
-        `<p>${esc(name(p))} hat den Ferienantrag zurückgezogen:</p><p><b>${esc(zr(a))}</b></p>`, PORTAL + '#/ferien', 'Zum Portal'));
+      await sendMail(chefs.map(c => c.email), `${antrag} zurückgezogen: ${name(p)}`, layout(`${antrag} zurückgezogen`,
+        `<p>${esc(name(p))} hat den ${antrag} zurückgezogen:</p><p><b>${esc(zr(a))}</b></p>`, PORTAL + '#/ferien', 'Zum Portal'));
     }
     await db(`ferien_antraege?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ gemeldet: a.status }), headers: { prefer: 'return=minimal' } });
     return new Response('{}', { headers: { 'content-type': 'application/json' } });
