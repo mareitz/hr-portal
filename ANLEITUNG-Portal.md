@@ -113,6 +113,7 @@ So funktioniert es:
 - **Resttage aus 2026:** HR erfasst sie pro Person unter Admin → Person → «Korrekturen und Übertrag» als «Übertrag 2027».
 - **Feriensperre:** Für Anträge vom 1. März bis 30. Juni erscheint nur ein Hinweis. Die vorgesetzte Person entscheidet.
 - **Wer genehmigt:** die vorgesetzte Person. Hat jemand keine vorgesetzte Person, gehen die Anträge an die Admins.
+- **Absenz durch den Admin erfassen:** Unter Kalender oder Admin → Person → **«Absenz erfassen»** trägt der Admin Ferien, Überzeitkompensation, Krankheit oder Militär für eine Person ein, auch rückwirkend. Die Absenz gilt sofort als genehmigt, die Person erhält eine Mail. Ferien kommen auf die Liste «app-room». Bereits erfasste Zeiten bleiben stehen und genehmigte Monate ändern sich nicht; der Dialog weist darauf hin. Fehler korrigieren: Admin → Person → Absenz **«Stornieren»**. (Braucht `portal-wochenansicht.sql`.)
 - **Änderungen am Antrag:** Er ist danach nicht mehr änderbar. Offene Anträge zieht die Person selbst zurück. Genehmigte Ferien kann nur die vorgesetzte Person oder der Admin stornieren.
 
 ## 5. Übertrag in app-room (Abwesenheitskalender)
@@ -124,7 +125,7 @@ app-room hat keine Schnittstelle. Eingetragen wird deshalb über den Browser, du
 3. **Anmeldung:** Im Browser-Fenster der Claude-App müssen das Portal (als Admin) und app-room angemeldet sein. Ist eine Anmeldung abgelaufen, bricht die Aufgabe ab und meldet es. Die Punkte bleiben offen und werden beim nächsten Lauf erledigt.
 
 Was auf die Liste kommt (Portal → app-room):
-- **Ferien genehmigt:** eintragen. Ganze Tage als «Ferien» (FE) von–bis. Erster Tag halb = «Nachmittag Frei» (NF), letzter Tag halb = «Vormittag Frei» (VF), beides mit **4 Stunden**, sonst stimmt das Auftragsbuch nicht. Ein einzelner halber Tag: Die Person wählt im Antrag Vormittag oder Nachmittag.
+- **Ferien genehmigt oder vom Admin erfasst:** eintragen. Ganze Tage als «Ferien» (FE) von–bis. Erster Tag halb = «Nachmittag Frei» (NF), letzter Tag halb = «Vormittag Frei» (VF), beides mit **4 Stunden**, sonst stimmt das Auftragsbuch nicht. Ein einzelner halber Tag: Die Person wählt im Antrag Vormittag oder Nachmittag.
 - **Ferien storniert:** in app-room löschen. War noch nichts eingetragen, verschwindet der Punkt einfach.
 - **Wochenplan gespeichert oder gelöscht:** Die freien Tage ab heute als wöchentliche **Terminserie «Frei»** anpassen. Ist ein Tag nur jeden 2. Monat frei, gibt es eine Serie pro Monat, bis Ende des nächsten Jahres. Danach den Wochenplan im Portal nochmals speichern, dann kommen die nächsten Monate auf die Liste. app-room verlangt ein Enddatum: bis zum nächsten Wechsel, sonst bis 31.12.2030.
 
@@ -136,9 +137,9 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 2. Im Portal erscheint für alle der Menüpunkt **Kalender**: eine Monatsansicht mit einer Zeile pro Person und eine Wochenansicht mit Stundenraster (wer arbeitet wann laut Einsatzplan, wer hat an welchem Tag frei; braucht `portal-wochenansicht.sql`).
 
 - **Weiss:** Arbeitstag laut Wochenplan (ohne Wochenplan: Mo–Fr). **Grau:** frei. **Grau gestreift:** Feiertag.
-- **Grün:** genehmigte Ferien, bei halben Tagen nur zur Hälfte (links Vormittag, rechts Nachmittag). **Gelb gestreift:** beantragte Ferien.
-- Ferien erscheinen nur an Arbeitstagen.
-- **Sichtbarkeit:** Arbeitstage, freie Tage und genehmigte Ferien sehen alle. Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin. Bemerkungen zu Anträgen erscheinen im Kalender nie.
+- **Grün:** Ferien. **Blau:** Überzeitkompensation. **Rot:** Krankheit. **Violett:** Militär. Halbe Tage sind nur zur Hälfte gefärbt (links Vormittag, rechts Nachmittag). **Gelb gestreift:** beantragt.
+- Absenzen erscheinen nur an Arbeitstagen.
+- **Sichtbarkeit:** Arbeitstage, freie Tage und genehmigte Absenzen samt Art (auch Krankheit und Militär) sehen alle. Beantragte Absenzen sehen nur die Person selbst, ihre vorgesetzte Person und der Admin. Bemerkungen zu Anträgen erscheinen im Kalender nie.
 - **«Absenz anfragen»** öffnet den Ferienantrag als Dialog, genau wie «Ferien beantragen» auf der Übersicht.
 
 ## 7. Personenansicht
@@ -180,9 +181,9 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 3. **Admin → Projekte:** Nur der Admin legt Projekte an. Sie stehen allen Mitarbeitenden zur Auswahl. Projekte mit Stunden lassen sich nur archivieren, nicht löschen. Vorgesetzte sehen auf der Seite **Team**, wie viele Stunden ihr Team auf welche Projekte gebucht hat.
 
 **So rechnet das Portal**
-- **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferien senken es um genau die Stunden, die laut Einsatzplan geplant waren; der Saldo ändert sich durch Ferien also nie. Daraus ergeben sich Monats- und Jahressoll.
+- **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferien, Krankheit und Militär senken es um genau die Stunden, die laut Einsatzplan geplant waren; der Saldo ändert sich dadurch also nie. Daraus ergeben sich Monats- und Jahressoll.
 - **Verkürzte Arbeitstage:** Am 24.12., am 31.12., am Gründonnerstag und am Mittwoch vor Auffahrt sinkt das Soll um 1 h × Pensum (nur Mo–Fr). Weil um 16:00 geschlossen wird, enden die vorausgefüllten Einträge spätestens dann. Was danach zum Soll fehlt, bleibt als Minus im Saldo. Kalender und Zeiten zeigen den Hinweis beim Tag. Tage, Arbeitsschluss und Stunden stehen in der Funktion `kurztage` in `portal-wochenansicht.sql`.
-- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan (Feiertage und Ferien = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
+- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan (Feiertage und ganze Absenztage = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
 - **Saldo:** Gearbeitet − Soll ab dem Startdatum, plus Korrekturen.
 
 **Überzeit kompensieren**
@@ -190,6 +191,13 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 - Nach der Genehmigung ist der Tag leer, das Soll bleibt. Dadurch sinkt der Saldo um die geplanten Stunden. Das Ferienguthaben ändert sich nicht.
 - Reicht die Überzeit nicht, erscheint ein Hinweis; der Antrag bleibt möglich.
 - Kompensationstage kommen nicht auf die Liste «app-room».
+
+**Krankheit und Militär**
+- **Absenz anfragen** oder (Admin) **Absenz erfassen → «Krankheit»** oder **«Militär»**, ganze oder halbe Tage. Anträge genehmigt die vorgesetzte Person wie bei Ferien.
+- Genehmigte Tage senken das Soll um die geplanten Stunden. Stundensaldo und Ferienguthaben ändern sich nicht.
+- Pro Tag gibt es nur eine Absenz. Wird jemand in den Ferien krank: die Ferien stornieren, dann die Ferientage und die Krankheitstage getrennt erfassen.
+- Sie kommen nicht auf die Liste «app-room».
+- Damit die Mails die richtige Art nennen, muss die aktuelle Fassung von `ferien-mail` eingespielt sein (Abschnitt 4).
 
 **Wochenansicht**
 - Jede Woche ist laut Einsatzplan mit Einträgen «Arbeit gemäss Einsatzplan» vorausgefüllt.
@@ -208,7 +216,7 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 
 | Rolle | Darf |
 |---|---|
-| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Projekte, Liste «app-room» |
+| Admin (HR) | Personen anlegen und ändern, Rollen und vorgesetzte Person festlegen, Einstellungen, Projekte, Absenzen für alle erfassen, Liste «app-room» |
 | Vorgesetzte | eigenes Team sehen, Wochenpläne des Teams anpassen, Ferien des Teams genehmigen, ablehnen und stornieren, Zeiten des Teams genehmigen |
 | Mitarbeitende | eigene Daten, eigener Wochenplan, Feiertage, Ferien beantragen und zurückziehen, Ferienkonto, Zeiten erfassen und Monat bestätigen |
 

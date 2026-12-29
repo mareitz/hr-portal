@@ -48,6 +48,8 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 .kz-vf.kz-ok{background:linear-gradient(90deg,var(--fer) 50%,#ffffff 50%)}
 .kz-nf.kz-ok{background:linear-gradient(90deg,#ffffff 50%,var(--fer) 50%)}
 .kz-komp{--fer:#3f7fd6}
+.kz-krank{--fer:#d9534f}
+.kz-mil{--fer:#8a5cc2}
 .kz-fe.kz-antrag{background:repeating-linear-gradient(135deg,var(--ant) 0 4px,#fff3c4 4px 8px)}
 .kz-vf.kz-antrag{background:linear-gradient(90deg,var(--ant) 50%,#ffffff 50%)}
 .kz-nf.kz-antrag{background:linear-gradient(90deg,#ffffff 50%,var(--ant) 50%)}

@@ -14,6 +14,11 @@
 --     wird geleert, das Soll bleibt, der Saldo sinkt um die geplanten
 --     Stunden. Das Ferienguthaben bleibt unberührt. Wird nicht in die
 --     Liste «app-room» aufgenommen.
+--   • Krankheit und Militär: weitere Arten von Antrag. Sie senken das Soll
+--     wie Ferien um die geplanten Stunden (Saldo unverändert), zählen aber
+--     nicht zum Ferienkonto und kommen nicht auf die Liste «app-room».
+--     Im Kalender sehen alle die Art der genehmigten Absenzen.
+--   • Der Admin kann Absenzen für andere direkt als genehmigt erfassen.
 --   • Verkürzte Arbeitstage (24.12., 31.12., Gründonnerstag, Mittwoch vor
 --     Auffahrt): Soll 1 h × Pensum tiefer, Einträge enden um 16:00.
 --   • Kalender: Arbeitszeiten laut Einsatzplan für die Wochenansicht.
@@ -22,8 +27,10 @@
 -- portal-Datei erneut ausgeführt, danach auch diese wieder ausführen.
 -- =====================================================================
 
-alter table public.ferien_antraege add column if not exists art text not null default 'ferien'
-  check (art in ('ferien', 'kompensation'));
+alter table public.ferien_antraege add column if not exists art text not null default 'ferien';
+alter table public.ferien_antraege drop constraint if exists ferien_antraege_art_check;
+alter table public.ferien_antraege add constraint ferien_antraege_art_check
+  check (art in ('ferien', 'kompensation', 'krankheit', 'militaer'));
 
 create table if not exists public.zeit_bloecke (
   id         uuid primary key default gen_random_uuid(),
@@ -143,10 +150,10 @@ language sql stable security definer set search_path = public as $$
     from generate_series(extract(year from d_von)::int, extract(year from d_bis)::int) y, lateral public.feiertage(y) f
     group by f.datum
   ),
-  fer as (
+  fer as (  -- Absenzen, die das Soll senken: Ferien, Krankheit, Militär
     select f.tag, sum(f.tage) as tage
     from ferien_antraege a, lateral public.ferien_tage_detail(a.person_id, a.von, a.bis, a.halb_start, a.halb_ende) f
-    where a.person_id = p and a.status = 'genehmigt' and a.art = 'ferien' and a.von <= d_bis and a.bis >= d_von
+    where a.person_id = p and a.status = 'genehmigt' and a.art <> 'kompensation' and a.von <= d_bis and a.bis >= d_von
     group by f.tag
   )
   select t.d,
@@ -239,6 +246,7 @@ begin
       'tag', z.tag, 'feiertag', z.feiertag, 'ferien', z.ferien, 'angestellt', z.angestellt, 'zaehlt', z.angestellt and z.tag >= st,
       'kompensation', z.feiertag is null and ist_arbeitstag(p, z.tag) and exists (select 1 from ferien_antraege k
         where k.person_id = p and k.status = 'genehmigt' and k.art = 'kompensation' and z.tag between k.von and k.bis),
+      'absenz', (select k.art from ferien_antraege k where k.person_id = p and k.status = 'genehmigt' and z.tag between k.von and k.bis limit 1),
       'soll', z.soll, 'ist', z.ist, 'erfasst', z.erfasst, 'std', round(_bloecke_stunden(_tag_bloecke(p, z.tag)), 2),
       'status', coalesce(zm.status, 'offen'),
       'bearbeitbar', z.angestellt and z.tag >= st and (coalesce(zm.status, 'offen') in ('offen', 'zurueckgewiesen') or (vorg and zm.status = 'bestaetigt')),
@@ -375,8 +383,12 @@ begin
     if new.art = 'kompensation' and new.von < zeit_beginn(new.person_id) then
       raise exception 'Überzeit lässt sich erst ab dem % kompensieren.', to_char(zeit_beginn(new.person_id), 'DD.MM.YYYY');
     end if;
-    new.status := 'beantragt'; new.erstellt := now(); new.gemeldet := null;
-    new.entschieden_von := null; new.entschieden_am := null; new.antwort := null;
+    new.erstellt := now(); new.gemeldet := null; new.antwort := null;
+    if adm and new.status = 'genehmigt' then  -- vom Admin direkt erfasst, ohne Antrag
+      new.entschieden_von := me; new.entschieden_am := now();
+    else
+      new.status := 'beantragt'; new.entschieden_von := null; new.entschieden_am := null;
+    end if;
     return new;
   end if;
 
@@ -464,7 +476,7 @@ begin
         when ist_arbeitstag(p.id, t.d) then 'arbeit'
         else 'frei'
       end as art,
-      fa.ferien, fa.beantragt, fa.komp
+      fa.ferien, fa.beantragt, fa.komp, fa.absenz
     from pers p cross join tage t
     left join lateral (
       select case
@@ -473,7 +485,7 @@ begin
                when t.d = a.bis and a.halb_ende then 'VF'
                else 'FE'
              end as ferien,
-             a.status = 'beantragt' as beantragt, a.art = 'kompensation' as komp
+             a.status = 'beantragt' as beantragt, a.art = 'kompensation' as komp, a.art as absenz
       from ferien_antraege a
       where a.person_id = p.id and t.d between a.von and a.bis
         and (a.status = 'genehmigt'
@@ -489,7 +501,7 @@ begin
     'personen', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', p.id, 'name', p.vorname || ' ' || p.nachname, 'ich', p.id = ich(),
-               'tage', (select jsonb_agg(jsonb_build_object('a', z.art, 'f', z.ferien, 'b', coalesce(z.beantragt, false), 'k', coalesce(z.komp, false)) order by z.d)
+               'tage', (select jsonb_agg(jsonb_build_object('a', z.art, 'f', z.ferien, 'b', coalesce(z.beantragt, false), 'k', coalesce(z.komp, false), 'r', z.absenz) order by z.d)
                         from zellen z where z.person_id = p.id))
              order by (p.id <> ich()), p.nachname, p.vorname)
       from pers p), '[]'::jsonb)
@@ -500,7 +512,14 @@ end $$;
 create or replace function public.approom_merken() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.status = old.status or new.art <> 'ferien' then return new; end if;
+  if new.art <> 'ferien' then return new; end if;
+  if tg_op = 'INSERT' then  -- vom Admin direkt als genehmigt erfasst
+    if new.status = 'genehmigt' then
+      insert into approom_auftraege (person_id, antrag_id, aktion) values (new.person_id, new.id, 'eintragen');
+    end if;
+    return new;
+  end if;
+  if new.status = old.status then return new; end if;
   if new.status = 'genehmigt' then
     insert into approom_auftraege (person_id, antrag_id, aktion) values (new.person_id, new.id, 'eintragen');
   elsif old.status = 'genehmigt' and new.status = 'storniert' then
@@ -510,6 +529,10 @@ begin
   end if;
   return new;
 end $$;
+
+drop trigger if exists approom_merken on public.ferien_antraege;
+create trigger approom_merken after insert or update on public.ferien_antraege
+  for each row execute function public.approom_merken();
 
 create or replace function public.approom_soll(p uuid, j int)
 returns jsonb language plpgsql stable security definer set search_path = public as $$

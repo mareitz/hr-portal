@@ -73,11 +73,14 @@ Deno.serve(async (req) => {
     const antwort = a.antwort ? `<p><b>Bemerkung:</b> ${esc(a.antwort)}</p>` : '';
 
     const k = a.art === 'kompensation';
-    const was = k ? 'Überzeitkompensation' : 'Ferien', antrag = k ? 'Antrag auf Überzeitkompensation' : 'Ferienantrag', sind = k ? 'ist' : 'sind';
+    const grund = ({ krankheit: 'Krankheit', militaer: 'Militär' } as Record<string, string>)[a.art];
+    const ez = k || !!grund; // Einzahl: «ist» statt «sind»
+    const was = grund ? `Absenz (${grund})` : k ? 'Überzeitkompensation' : 'Ferien', sind = ez ? 'ist' : 'sind';
+    const antrag = grund ? `Absenzantrag (${grund})` : k ? 'Antrag auf Überzeitkompensation' : 'Ferienantrag';
 
     if (a.status === 'beantragt') {
       await sendMail(chefs.map(c => c.email), `${antrag} von ${name(p)}`, layout(`Neuer ${antrag}`,
-        `<p>${esc(name(p))} beantragt ${was}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${a.bemerkung ? `<p><b>Bemerkung:</b> ${esc(a.bemerkung)}</p>` : ''}`,
+        `<p>${esc(name(p))} beantragt ${grund ? 'eine ' : ''}${was}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${a.bemerkung ? `<p><b>Bemerkung:</b> ${esc(a.bemerkung)}</p>` : ''}`,
         PORTAL + '#/ferien', 'Antrag ansehen'));
     } else if (a.status === 'genehmigt' || a.status === 'abgelehnt') {
       const ok = a.status === 'genehmigt';
@@ -85,8 +88,8 @@ Deno.serve(async (req) => {
         `<p>Hallo ${esc(p.vorname)}</p><p>${ok ? `Deine ${was} ${sind} genehmigt` : `Dein ${antrag} wurde abgelehnt`}${ent ? ' von ' + esc(name(ent)) : ''}:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}`,
         PORTAL, 'Zum Portal'));
     } else if (a.status === 'storniert') {
-      await sendMail([p.email], `Deine ${was} ${k ? 'wurde' : 'wurden'} storniert`, layout(`${was} storniert`,
-        `<p>Hallo ${esc(p.vorname)}</p><p>Deine ${k ? 'genehmigte Überzeitkompensation wurde' : 'genehmigten Ferien wurden'}${ent ? ' von ' + esc(name(ent)) : ''} storniert:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}<p>Bei Fragen melde dich bitte direkt.</p>`,
+      await sendMail([p.email], `Deine ${was} ${ez ? 'wurde' : 'wurden'} storniert`, layout(`${was} storniert`,
+        `<p>Hallo ${esc(p.vorname)}</p><p>Deine ${ez ? `genehmigte ${was} wurde` : 'genehmigten Ferien wurden'}${ent ? ' von ' + esc(name(ent)) : ''} storniert:</p><p><b>${esc(zr(a))}</b><br>${esc(tg(a.tage))}</p>${antwort}<p>Bei Fragen melde dich bitte direkt.</p>`,
         PORTAL, 'Zum Portal'));
     } else if (a.status === 'zurueckgezogen' && a.gemeldet === 'beantragt') {
       await sendMail(chefs.map(c => c.email), `${antrag} zurückgezogen: ${name(p)}`, layout(`${antrag} zurückgezogen`,
