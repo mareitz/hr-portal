@@ -173,7 +173,7 @@ async function homeView() {
    ${ferienHTML(jahre, konten, antr, true)}
    <h2>Dein Wochenplan</h2>
    <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
-   ${meineRegeln.length ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(meineRegeln, false)}` : ''}
+   ${meineRegeln.length ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(meineRegeln)}` : ''}
    <h2>Feiertage und verkürzte Arbeitstage ${jahr}</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
   $('#neu').onclick = () => ferienDialog(homeView);
@@ -875,17 +875,9 @@ function regelTrifft(r, d) {
 const ICON = { edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>', del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>' };
 const iconKnopf = (art, attr, wert, was) => `<button class="ib${art === 'del' ? ' weg' : ''}" type="button" data-${art}${attr}="${esc(wert)}" title="${art === 'del' ? 'Löschen' : 'Bearbeiten'}" aria-label="${esc(was)} ${art === 'del' ? 'löschen' : 'bearbeiten'}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[art]}</svg></button>`;
 const aktionen = (attr, wert, was) => `<span class="ibs">${iconKnopf('edit', attr, wert, was)}${iconKnopf('del', attr, wert, was)}</span>`;
-function regelnHTML(regeln, aenderbar, attr = 'r') {
+function regelnHTML(regeln, attr) {
   if (!regeln.length) return '';
-  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${aenderbar ? `<td class="num">${aktionen(attr, r.id, 'Regel')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
-}
-// Eigener Dialog: speichert die Regel sofort. alt: bestehende Regel zum Bearbeiten
-// version: { ab, bis, plan } der Wochenplan-Version, zu der die Regel gehört
-function regelDialog(p, version, fertig, alt) {
-  const dlg = dialogAuf(alt ? 'Regel bearbeiten' : 'Regel hinzufügen', true);
-  regelFormular(dlg.firstChild, { p, alt, plan: () => version.plan, ab: version.ab > today() || (version.bis && version.bis < today()) ? version.ab : today(), gilt: () => version, knopf: 'Regel speichern', abbrechen: () => dlg.close(),
-    uebernehmen: async r => { must(alt ? await sb.from('wochenplan_regeln').update(r).eq('id', alt.id) : await sb.from('wochenplan_regeln').insert({ ...r, plan_ab: version.ab })); dlg.close(); toast('Regel gespeichert'); fertig(); } });
-  dlg.showModal(); $('#rf input[name="r_tag"]').focus();
+  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${attr ? `<td class="num">${aktionen(attr, r.id, 'Regel')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
 }
 // Formular für eine Regel. plan(): Wochenplan, aus dem die Arbeitszeiten vorgeschlagen werden; gilt(): Zeitraum { ab, bis } der Version; uebernehmen(regel) erhält die geprüfte Regel
 function regelFormular(box, { p, alt, plan, ab, gilt, knopf, abbrechen, uebernehmen }) {
@@ -984,11 +976,10 @@ async function personView(id, wahl = {}) {
   const planHTML = v => {
     const { bis, plan } = versionVon(v);
     return `${planTabelle(plan, bis)}
-     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span>${aktionen('v', v, `Version ab ${fd(v)}`)}</div>
+     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span></div>
      <h3 style="margin-top:24px">Regeln (Rhythmen) dieser Version</h3>
-     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «jeden 1. und 3. Samstag im Monat arbeiten» oder «alle 2 Wochen Freitag frei».</p>
-     ${regelnHTML(regeln.filter(r => r.plan_ab === v), true) || '<p class="small">Keine Regeln.</p>'}
-     <div class="btns" style="margin-top:12px"><button class="btn ghost" data-rneu="${v}" type="button">Regel hinzufügen</button></div>`;
+     ${regelnHTML(regeln.filter(r => r.plan_ab === v)) || '<p class="small">Keine Regeln.</p>'}
+     <div class="btns" style="margin-top:14px"><span class="small">Zeiten und Regeln</span>${aktionen('v', v, `Version ab ${fd(v)}`)}</div>`;
   };
   const ro = !isAdmin() ? 'disabled' : '';
 
@@ -1013,8 +1004,8 @@ async function personView(id, wahl = {}) {
    </form>
    ${id ? `<h2>Wochenplan</h2>
     <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung eine neue Version mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben.</p>
-    <div class="btns" style="margin:14px 0"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>
-    ${versionen.length ? chipsHTML('plan', 'Wochenplan-Version', versionen.map(v => ({ wert: v, text: `ab ${fd(v)}${v === akt?.ab ? ' · aktuell' : v > today() ? ' · geplant' : ''}`, html: planHTML(v) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}` : ''}
+    ${versionen.length ? chipsHTML('plan', 'Wochenplan-Version', versionen.map(v => ({ wert: v, text: `ab ${fd(v)}${v === akt?.ab ? ' · aktuell' : v > today() ? ' · geplant' : ''}`, html: planHTML(v) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}
+    <div class="btns" style="margin-top:18px"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>` : ''}
    ${id ? `<h2>Ferien</h2>
     ${chipsHTML('jahr', 'Ferienjahr', fJahre.map((j, i) => ({ wert: j, text: String(j), html: ferienJahrHTML(j, fKonten[i], antr, korr.filter(k => k.jahr === j)) })), wahl.jahr)}
     ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}
@@ -1145,7 +1136,7 @@ async function personView(id, wahl = {}) {
     });
     let abWert = $('#w_ab').value;
     const regelnZeigen = () => {
-      $('#w_regeln').innerHTML = regelnHTML(planRegeln.map((r, i) => ({ ...r, id: i, plan_ab: abWert })).filter(giltNoch), true, 'e') || '<p class="small">Keine Regeln.</p>';
+      $('#w_regeln').innerHTML = regelnHTML(planRegeln.map((r, i) => ({ ...r, id: i, plan_ab: abWert })).filter(giltNoch), 'e') || '<p class="small">Keine Regeln.</p>';
       dlg.querySelectorAll('[data-dele]').forEach(b => b.onclick = () => { planRegeln.splice(+b.dataset.dele, 1); regelnZeigen(); });
       dlg.querySelectorAll('[data-edite]').forEach(b => b.onclick = () => regelAuf(planRegeln[+b.dataset.edite]));
     };
@@ -1198,13 +1189,6 @@ async function personView(id, wahl = {}) {
   };
   $('#w_neu').onclick = () => versionDialog();
   app.querySelectorAll('[data-editv]').forEach(b => b.onclick = () => versionDialog(b.dataset.editv));
-  app.querySelectorAll('[data-rneu]').forEach(b => b.onclick = () => regelDialog(p, versionVon(b.dataset.rneu), neuLaden));
-  app.querySelectorAll('[data-editr]').forEach(b => b.onclick = () => { const r = regeln.find(x => x.id === b.dataset.editr); regelDialog(p, versionVon(r.plan_ab), neuLaden, r); });
-  document.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => {
-    if (!confirm('Regel löschen? Sie gilt dann auch rückwirkend nicht mehr. Soll sie nur ab einem Datum aufhören, bearbeite sie und setze ein Enddatum.')) return;
-    try { must(await sb.from('wochenplan_regeln').delete().eq('id', b.dataset.delr)); toast('Gelöscht'); neuLaden(); }
-    catch (er) { toast(fehler(er)); }
-  });
   document.querySelectorAll('[data-delv]').forEach(b => b.onclick = async () => {
     const n = regeln.filter(r => r.plan_ab === b.dataset.delv).length;
     if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?${n ? ` ${n === 1 ? 'Ihre Regel wird' : `Ihre ${n} Regeln werden`} ebenfalls gelöscht.` : ''}`)) return;

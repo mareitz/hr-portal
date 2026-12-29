@@ -145,7 +145,7 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 
 Unter Admin → Person (oder Team → Person) sind Wochenpläne und Ferien über Chips organisiert. Sichtbar ist immer nur der gewählte Eintrag.
 
-- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. Stift und Papierkorb unter dem Plan bearbeiten oder löschen die geöffnete Version. Beim Bearbeiten lässt sich auch das Startdatum verschieben. Änderungen an einer laufenden oder vergangenen Version gelten rückwirkend, genehmigte Monate bleiben unverändert. Soll eine Änderung erst ab einem Datum gelten, eine neue Version erfassen.
+- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. Darunter stehen die Regeln dieser Version. Stift und Papierkorb bearbeiten oder löschen die geöffnete Version mitsamt ihren Regeln. Beim Bearbeiten lässt sich auch das Startdatum verschieben. Änderungen an einer laufenden oder vergangenen Version gelten rückwirkend, genehmigte Monate bleiben unverändert. Soll eine Änderung erst ab einem Datum gelten, eine neue Version erfassen.
 - **Ferien:** ein Chip pro Jahr, geöffnet ist das laufende. Das nächste Jahr ist immer dabei. Vergangene Jahre erscheinen ab 2027 lückenlos, frühere nur, wenn dafür Anträge oder Korrekturen bestehen. Ferienkonto, Anträge, Überzeitkompensation und Korrekturen gelten für das gewählte Jahr. Ein Antrag über den Jahreswechsel steht in beiden Jahren.
 
 Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt; Regeln lassen sich im selben Dialog erfassen (Abschnitt 8). Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
@@ -153,13 +153,13 @@ Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«
 ## 8. Regeln (Rhythmen) im Wochenplan
 
 1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`). Als letzte aller Dateien, nach `portal-wochenansicht.sql`, folgt `supabase/portal-planregeln.sql`: Sie bindet die Regeln an die Wochenplan-Versionen.
-2. Unter Admin → Person (oder Team → Person) → Version wählen → **«Regel hinzufügen»**, oder direkt im Dialog einer Wochenplan-Version:
+2. Unter Admin → Person (oder Team → Person) → Version wählen → Stift (oder **«Neue Wochenplan-Version erfassen»**) → im Dialog **«Regel hinzufügen»**:
    - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
    - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
    - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
 - **Eine Regel gehört zu genau einer Wochenplan-Version** und gilt nur, solange diese Version gilt. Eine neue Version übernimmt die Regeln der aktuellen als Kopie; im Dialog lassen sie sich ändern oder löschen, ohne die bisherige Version zu berühren. Wird eine Version gelöscht, verschwinden auch ihre Regeln.
 - Früher galten Regeln über alle Versionen. `portal-planregeln.sql` hat sie auf jede betroffene Version kopiert; am Einsatzplan hat sich dadurch nichts geändert.
-- Stift und Papierkorb bearbeiten oder löschen eine Regel. Soll sie aufhören, sie bearbeiten und ein Enddatum setzen. Im Dialog wird alles erst mit «Version speichern» übernommen.
+- Regeln werden nur im Dialog der Version bearbeitet (Stift) oder gelöscht (Papierkorb); die Personenansicht zeigt sie nur an. Soll eine Regel aufhören, sie bearbeiten und ein Enddatum setzen. Alles wird erst mit «Version speichern» übernommen.
 - Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
 - Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
 
