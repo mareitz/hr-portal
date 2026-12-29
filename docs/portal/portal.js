@@ -870,15 +870,22 @@ function regelTrifft(r, d) {
   const n7 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
   return r.monat_nr.includes(Math.ceil(d.getDate() / 7)) || (r.monat_nr.includes(5) && n7.getMonth() !== d.getMonth());
 }
-function regelnHTML(regeln, loeschbar) {
+function regelnHTML(regeln, loeschbar, attr = 'delr') {
   if (!regeln.length) return '';
-  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${loeschbar ? `<td class="num"><button class="btn ghost sm" data-delr="${r.id}">Löschen</button></td>` : ''}</tr>`).join('')}</tbody></table>`;
+  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${loeschbar ? `<td class="num"><button class="btn ghost sm" data-${attr}="${r.id}">Löschen</button></td>` : ''}</tr>`).join('')}</tbody></table>`;
 }
+// Eigener Dialog: speichert die Regel sofort
 function regelDialog(p, akt, fertig) {
   const dlg = dialogAuf('Regel hinzufügen', true);
+  regelFormular(dlg.firstChild, { p, plan: () => akt, ab: today(), knopf: 'Regel speichern', abbrechen: () => dlg.close(),
+    uebernehmen: async r => { must(await sb.from('wochenplan_regeln').insert(r)); dlg.close(); toast('Regel gespeichert'); fertig(); } });
+  dlg.showModal(); $('#rf input[name="r_tag"]').focus();
+}
+// Formular für eine Regel. plan(): Wochenplan, aus dem die Arbeitszeiten vorgeschlagen werden; uebernehmen(regel) erhält die geprüfte Regel
+function regelFormular(box, { p, plan, ab, knopf, abbrechen, uebernehmen }) {
   const tagPills = DAYS.map((d, i) => `<label class="pill"><input type="checkbox" name="r_tag" value="${i + 1}"><span>${d}</span></label>`).join('');
   const nrPills = [1, 2, 3, 4, 5].map(n => `<label class="pill"><input type="checkbox" name="r_nr" value="${n}"><span>${n === 5 ? 'letzter' : n + '.'}</span></label>`).join('');
-  dlg.firstChild.innerHTML = `<form id="rf" class="card form"><h3>Regel hinzufügen</h3>
+  box.innerHTML = `<form id="rf" class="card form"><h3>Regel hinzufügen</h3>
     <p class="small">${esc(name(p))} · Eine Regel übersteuert den Wochenplan an bestimmten Tagen im gewählten Rhythmus. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.</p>
     <fieldset class="field"><legend>Wochentage</legend><div class="pills emp" style="--n:6;--m:6">${tagPills}</div></fieldset>
     <fieldset class="field"><legend>An diesen Tagen</legend>
@@ -891,12 +898,12 @@ function regelDialog(p, akt, fertig) {
      <option value="w1">jede Woche</option><option value="w2">alle 2 Wochen</option><option value="w3">alle 3 Wochen</option><option value="w4">alle 4 Wochen</option><option value="m">monatlich</option></select></div>
     <fieldset class="field" id="r_mon" hidden><legend>Am wievielten Wochentag im Monat (mehrere möglich, z. B. 1. und 3.)</legend><div class="pills emp" style="--n:5;--m:5">${nrPills}</div></fieldset>
     <div class="fgrid">
-     <div class="field"><label for="r_von">Ab (die Woche zählt als 1. Woche)</label><input type="date" id="r_von" value="${today()}" required></div>
+     <div class="field"><label for="r_von">Ab (die Woche zählt als 1. Woche)</label><input type="date" id="r_von" value="${esc(ab)}" required></div>
      <div class="field"><label for="r_bis">Bis (freiwillig)</label><input type="date" id="r_bis"></div>
     </div>
     <div class="field"><label for="r_bem">Bemerkung (freiwillig)</label><input type="text" id="r_bem" maxlength="200"></div>
     <div class="note" id="r_vor" hidden></div>
-    <div class="btns" style="margin-top:14px"><button class="btn" type="submit">Regel speichern</button><button class="btn ghost" type="button" id="r_abbr">Abbrechen</button></div>
+    <div class="btns" style="margin-top:14px"><button class="btn" type="submit">${knopf}</button><button class="btn ghost" type="button" id="r_abbr">Abbrechen</button></div>
     <div class="err" id="rerr" role="alert"></div></form>`;
   const f = $('#rf'), werte = n => [...f.querySelectorAll(`input[name="${n}"]:checked`)].map(x => +x.value);
   const regel = () => {
@@ -912,7 +919,7 @@ function regelDialog(p, akt, fertig) {
     $('#r_zeit').hidden = r.art !== 'arbeit';
     $('#r_mon').hidden = r.rhythmus !== 'monat';
     if (ev?.target?.name === 'r_tag' || ev?.target?.name === 'r_art') { // Zeiten aus dem Wochenplan vorschlagen
-      const t = r.art === 'arbeit' && akt?.tage.find((x, i) => r.wochentage.includes(i + 1) && x?.von1) || akt?.tage.find(x => x?.von1);
+      const akt = plan(), t = r.art === 'arbeit' && akt?.tage.find((x, i) => r.wochentage.includes(i + 1) && x?.von1) || akt?.tage.find(x => x?.von1);
       if (t && r.art === 'arbeit' && !$('#r_v1').value) { $('#r_v1').value = t.von1.slice(0, 5); $('#r_b1').value = t.bis1.slice(0, 5); if (t.von2) { $('#r_v2').value = t.von2.slice(0, 5); $('#r_b2').value = t.bis2.slice(0, 5); } }
     }
     const vor = $('#r_vor');
@@ -923,7 +930,7 @@ function regelDialog(p, akt, fertig) {
     vor.hidden = false;
   };
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
-  $('#r_abbr').onclick = () => dlg.close();
+  $('#r_abbr').onclick = abbrechen;
   f.onsubmit = async e => {
     e.preventDefault(); $('#rerr').textContent = '';
     const r = regel();
@@ -932,10 +939,9 @@ function regelDialog(p, akt, fertig) {
     if (r.art === 'arbeit' && (!r.von1 || !r.bis1 || r.bis1 <= r.von1)) return $('#rerr').textContent = 'Bitte gültige Arbeitszeiten angeben (Ende nach Beginn).';
     if (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)) return $('#rerr').textContent = 'Der 2. Block muss nach dem 1. Block liegen und darf sich nicht überschneiden.';
     if (r.gueltig_bis && r.gueltig_bis < r.gueltig_von) return $('#rerr').textContent = 'Das Enddatum liegt vor dem Startdatum.';
-    try { must(await sb.from('wochenplan_regeln').insert(r)); dlg.close(); toast('Regel gespeichert'); fertig(); }
+    try { await uebernehmen(r); }
     catch (er) { $('#rerr').textContent = fehler(er); }
   };
-  dlg.showModal(); f.querySelector('input[name="r_tag"]').focus();
 }
 
 // wahl: geöffnetes Ferienjahr und geöffnete Wochenplan-Version, bleibt beim Neuladen nach dem Speichern erhalten
@@ -1089,18 +1095,52 @@ async function personView(id, wahl = {}) {
 
   $('#w_neu').onclick = () => {
     const dlg = dialogAuf('Neue Wochenplan-Version erfassen', true);
-    dlg.firstChild.innerHTML = `<form id="wf" class="card form"><h3>Neue Wochenplan-Version</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Vorausgefüllt mit dem aktuellen Plan; ein Tag ohne Zeiten ist frei.</p>
+    dlg.firstChild.innerHTML = `<div class="card form"><form id="wf"><h3>Neue Wochenplan-Version</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Vorausgefüllt mit dem aktuellen Plan; ein Tag ohne Zeiten ist frei.</p>
      <div class="field" style="max-width:240px"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${today()}" required></div>
      <table class="wm"><thead><tr><th>Tag</th><th>Von</th><th>Bis</th><th class="opt">Von</th><th class="opt">Bis</th><th class="num">Std.</th></tr></thead><tbody>
      ${DAYS.map((d, i) => { const r = akt?.tage[i]; return `<tr data-d="${i + 1}"><td class="d">${d}</td>
        <td><input type="time" class="v1" value="${esc(r?.von1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von"></td><td><input type="time" class="b1" value="${esc(r?.bis1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis"></td>
        <td class="opt"><input type="time" class="v2" value="${esc(r?.von2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von (2. Block)"></td><td class="opt"><input type="time" class="b2" value="${esc(r?.bis2?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis (2. Block)"></td>
        <td class="num t"></td></tr>`; }).join('')}
-     </tbody><tfoot><tr><td></td><td colspan="4" class="small">Total pro Woche</td><td class="num t" id="w_tot"></td></tr></tfoot></table>
-     <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p>
-     <div class="btns"><button class="btn" type="submit">Version speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></form>`;
+     </tbody><tfoot><tr><td></td><td colspan="2" class="small">Total pro Woche</td><td colspan="2" class="opt"></td><td class="num t" id="w_tot"></td></tr></tfoot></table>
+     <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p></form>
+     <h3 style="margin-top:24px">Regeln (Rhythmen)</h3>
+     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «alle 2 Wochen Freitag frei». Neue Regeln werden zusammen mit der Version gespeichert.</p>
+     <div id="w_regeln"></div>
+     <div class="btns" style="margin:12px 0 20px"><button class="btn ghost" type="button" id="w_rneu">Regel hinzufügen</button></div>
+     <div id="w_rform" style="margin:12px 0 20px" hidden></div>
+     <div class="btns"><button class="btn" type="submit" form="wf">Version speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></div>`;
     $('#w_abbr').onclick = () => dlg.close();
-    const wf = $('#wf');
+    const wf = $('#wf'), neueRegeln = [];
+    const zeilen = () => [...wf.querySelectorAll('tbody tr')].map(tr => {
+      const g = c => tr.querySelector(c).value || null;
+      const r = { person_id: id, gueltig_ab: $('#w_ab').value, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
+      if (!r.von1 || !r.bis1) { r.von1 = r.bis1 = r.von2 = r.bis2 = null; }
+      if (!r.von2 || !r.bis2) { r.von2 = r.bis2 = null; }
+      return r;
+    });
+    let abWert = $('#w_ab').value;
+    const regelnZeigen = () => {
+      const weiter = regeln.filter(r => !r.gueltig_bis || r.gueltig_bis >= abWert);
+      $('#w_regeln').innerHTML = `${weiter.length ? `<p class="small"><b>Bestehende Regeln, die weiter gelten</b></p>${regelnHTML(weiter, false)}` : ''}
+       ${neueRegeln.length ? `<p class="small"><b>Neu mit dieser Version</b></p>${regelnHTML(neueRegeln.map((r, i) => ({ ...r, id: i })), true, 'entwurf')}` : ''}`;
+      dlg.querySelectorAll('[data-entwurf]').forEach(b => b.onclick = () => { neueRegeln.splice(+b.dataset.entwurf, 1); regelnZeigen(); });
+    };
+    const regelZu = () => { $('#w_rform').hidden = true; $('#w_rform').innerHTML = ''; $('#w_rneu').hidden = false; };
+    $('#w_rneu').onclick = () => {
+      regelFormular($('#w_rform'), { p, plan: () => ({ tage: zeilen() }), ab: abWert, knopf: 'Regel übernehmen', abbrechen: () => { regelZu(); $('#w_rneu').focus(); },
+        uebernehmen: r => { neueRegeln.push(r); $('#werr').textContent = ''; regelZu(); regelnZeigen(); $('#w_rneu').focus(); } });
+      $('#w_rneu').hidden = true; $('#w_rform').hidden = false;
+      $('#rf input[name="r_tag"]').focus(); $('#rf').scrollIntoView({ block: 'nearest' });
+    };
+    // Regeln, die mit der Version beginnen, wandern mit, wenn sich das Startdatum ändert
+    $('#w_ab').onchange = () => {
+      const neu = $('#w_ab').value; if (!neu) return;
+      neueRegeln.forEach(r => { if (r.gueltig_von === abWert) r.gueltig_von = neu; });
+      const rv = $('#r_von'); if (rv?.value === abWert) { rv.value = neu; rv.dispatchEvent(new Event('change', { bubbles: true })); }
+      abWert = neu; regelnZeigen();
+    };
+    regelnZeigen();
     const calc = () => {
       let tot = 0;
       wf.querySelectorAll('tbody tr').forEach(tr => {
@@ -1117,21 +1157,26 @@ async function personView(id, wahl = {}) {
     wf.onsubmit = async e => {
       e.preventDefault(); $('#werr').textContent = '';
       const ab = $('#w_ab').value;
-      const rows = [...wf.querySelectorAll('tbody tr')].map(tr => {
-        const g = c => tr.querySelector(c).value || null;
-        const r = { person_id: id, gueltig_ab: ab, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
-        if (!r.von1 || !r.bis1) { r.von1 = r.bis1 = r.von2 = r.bis2 = null; }
-        if (!r.von2 || !r.bis2) { r.von2 = r.bis2 = null; }
-        return r;
-      });
+      if ($('#rf')) { $('#werr').textContent = 'Die Regel ist noch offen. Bitte zuerst übernehmen oder abbrechen.'; return; }
+      const rows = zeilen();
       const bad = rows.find(r => (r.von1 && r.bis1 <= r.von1) || (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)));
       if (bad) { $('#werr').textContent = `${DAYS_L[bad.wochentag - 1]}: Die Zeiten passen nicht (Ende vor Beginn oder Blöcke überschneiden sich).`; return; }
+      if (neueRegeln.some(r => r.gueltig_bis && r.gueltig_bis < r.gueltig_von)) { $('#werr').textContent = 'Bei einer neuen Regel liegt das Enddatum vor dem Startdatum. Bitte löschen und neu erfassen.'; return; }
       if (versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Überschreiben?`)) return;
+      const knopf = dlg.querySelector('[form="wf"]'); knopf.disabled = true;
+      let planGespeichert = false;
       try {
         must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', ab));
         must(await sb.from('wochenmuster').insert(rows));
-        wahl.ab = ab; dlg.close(); toast('Wochenplan gespeichert'); neuLaden();
-      } catch (er) { $('#werr').textContent = fehler(er); }
+        planGespeichert = true; wahl.ab = ab;
+        // Einzeln und der Reihe nach: Am selben Tag zählt die zuletzt erfasste Regel (Spalte erstellt)
+        while (neueRegeln.length) { must(await sb.from('wochenplan_regeln').insert(neueRegeln[0])); neueRegeln.shift(); }
+        dlg.close(); toast('Wochenplan gespeichert'); neuLaden();
+      } catch (er) {
+        knopf.disabled = false; regelnZeigen();
+        $('#werr').textContent = planGespeichert ? 'Der Wochenplan ist gespeichert, aber nicht alle neuen Regeln: ' + fehler(er) : fehler(er);
+        if (planGespeichert) neuLaden();
+      }
     };
     dlg.showModal(); $('#w_ab').focus();
   };

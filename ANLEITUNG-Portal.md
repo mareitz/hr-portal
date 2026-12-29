@@ -148,15 +148,16 @@ Unter Admin → Person (oder Team → Person) sind Wochenpläne und Ferien über
 - **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. «Version löschen» löscht die geöffnete.
 - **Ferien:** ein Chip pro Jahr, geöffnet ist das laufende. Das nächste Jahr ist immer dabei. Vergangene Jahre erscheinen ab 2027 lückenlos, frühere nur, wenn dafür Anträge oder Korrekturen bestehen. Ferienkonto, Anträge, Überzeitkompensation und Korrekturen gelten für das gewählte Jahr. Ein Antrag über den Jahreswechsel steht in beiden Jahren.
 
-Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt. Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
+Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt; Regeln lassen sich im selben Dialog erfassen (Abschnitt 8). Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
 
 ## 8. Regeln (Rhythmen) im Wochenplan
 
 1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`).
-2. Unter Admin → Person (oder Team → Person) → **«Regel hinzufügen»**:
+2. Unter Admin → Person (oder Team → Person) → **«Regel hinzufügen»**, entweder im Dialog **«Neue Wochenplan-Version erfassen»** oder einzeln darunter, wenn der Wochenplan gleich bleibt:
    - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
    - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
    - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
+- Im Wochenplan-Dialog beginnt eine neue Regel am Startdatum der Version und wird erst mit «Version speichern» gespeichert. Bestehende Regeln gelten weiter und sind dort aufgeführt; gelöscht werden sie in der Personenansicht.
 - Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
 - Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
 

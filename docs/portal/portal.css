@@ -113,3 +113,4 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 .wahl button{font:600 14px var(--f);font-variant-numeric:tabular-nums;min-height:40px;padding:8px 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .wahl button:hover{border-color:var(--ink)}
 .wahl button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+@media(max-width:700px){.dlg .tbl .nowrap{white-space:normal}.dlg .tbl td{padding:10px 6px}.wm tfoot .num{white-space:normal}}
