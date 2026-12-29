@@ -152,12 +152,14 @@ Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«
 
 ## 8. Regeln (Rhythmen) im Wochenplan
 
-1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`).
-2. Unter Admin → Person (oder Team → Person) → **«Regel hinzufügen»**, entweder im Dialog **«Neue Wochenplan-Version erfassen»** oder einzeln darunter, wenn der Wochenplan gleich bleibt:
+1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`). Als letzte aller Dateien, nach `portal-wochenansicht.sql`, folgt `supabase/portal-planregeln.sql`: Sie bindet die Regeln an die Wochenplan-Versionen.
+2. Unter Admin → Person (oder Team → Person) → Version wählen → **«Regel hinzufügen»**, oder direkt im Dialog einer Wochenplan-Version:
    - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
    - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
    - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
-- Im Wochenplan-Dialog beginnt eine neue Regel am Startdatum der Version und wird erst mit «Version speichern» gespeichert. Bestehende Regeln gelten weiter und sind dort aufgeführt; bearbeitet (Stift) oder gelöscht (Papierkorb) werden sie in der Personenansicht. Soll eine Regel aufhören, sie bearbeiten und ein Enddatum setzen. Beim Bearbeiten bleibt die Rangfolge der Regeln gleich.
+- **Eine Regel gehört zu genau einer Wochenplan-Version** und gilt nur, solange diese Version gilt. Eine neue Version übernimmt die Regeln der aktuellen als Kopie; im Dialog lassen sie sich ändern oder löschen, ohne die bisherige Version zu berühren. Wird eine Version gelöscht, verschwinden auch ihre Regeln.
+- Früher galten Regeln über alle Versionen. `portal-planregeln.sql` hat sie auf jede betroffene Version kopiert; am Einsatzplan hat sich dadurch nichts geändert.
+- Stift und Papierkorb bearbeiten oder löschen eine Regel. Soll sie aufhören, sie bearbeiten und ein Enddatum setzen. Im Dialog wird alles erst mit «Version speichern» übernommen.
 - Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
 - Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
 

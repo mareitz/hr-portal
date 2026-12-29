@@ -21,7 +21,7 @@ Zwei unabhängige Anwendungen in einem **öffentlichen** Repo, ohne Build-Schrit
 
 ## SQL-Dateien
 
-Reihenfolge: `portal` → `portal-ferien` → `portal-approom` → `portal-kalender` → `portal-regeln` → `portal-zeiten` → `portal-wochenansicht`
+Reihenfolge: `portal` → `portal-ferien` → `portal-approom` → `portal-kalender` → `portal-regeln` → `portal-zeiten` → `portal-wochenansicht` → `portal-planregeln`
 
 - **Spätere Dateien überschreiben Funktionen aus früheren** (z.B. `kalender`, `_ferien_konto`, `zeit_monat`). Vor einer Änderung mit `grep -n "function public.<name>" supabase/*.sql` die letzte Definition suchen und dort ändern.
 - Wird eine frühere Datei erneut ausgeführt, müssen danach alle späteren auch nochmals laufen, sonst gelten alte Funktionen.

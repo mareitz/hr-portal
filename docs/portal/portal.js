@@ -162,7 +162,7 @@ async function homeView() {
     sb.from('ferien_antraege').select('*').eq('person_id', me.id).gte('bis', (jahr - 1) + '-01-01').order('von', { ascending: false }).then(must),
     sb.rpc('zeit_saldo', { p: me.id, bis: today() }).then(must),
   ]);
-  const akt = musterAm(wm);
+  const akt = musterAm(wm), meineRegeln = regeln.filter(r => (!r.plan_ab || r.plan_ab === akt?.ab) && (!r.gueltig_bis || r.gueltig_bis >= today()));
   const ist = akt ? akt.tage.reduce((a, r) => a + stunden(r), 0) : 0;
   const kt = await kurztage(jahr);
   const kommende = [...fei, ...Object.entries(kt).map(([datum, k]) => ({ datum, name: `${k.name} (${k.kurz})` }))].filter(f => f.datum >= today()).sort((a, b) => a.datum < b.datum ? -1 : 1);
@@ -173,7 +173,7 @@ async function homeView() {
    ${ferienHTML(jahre, konten, antr, true)}
    <h2>Dein Wochenplan</h2>
    <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
-   ${regeln.some(r => !r.gueltig_bis || r.gueltig_bis >= today()) ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(regeln.filter(r => !r.gueltig_bis || r.gueltig_bis >= today()), false)}` : ''}
+   ${meineRegeln.length ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(meineRegeln, false)}` : ''}
    <h2>Feiertage und verkürzte Arbeitstage ${jahr}</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
   $('#neu').onclick = () => ferienDialog(homeView);
@@ -859,7 +859,8 @@ function regelText(r) {
     : `am ${[...r.monat_nr].sort().map(n => NR_TEXT[n]).join(', ').replace(/, (?=[^,]+$)/, ' und ')} ${tage} im Monat`;
   return `<b>${esc(tage)}</b> ${esc(was)}, ${esc(rh)}`;
 }
-const gueltigText = r => `ab ${fd(r.gueltig_von)}${r.gueltig_bis ? ' bis ' + fd(r.gueltig_bis) : ''}`;
+// Gilt die Regel ab Beginn ihrer Wochenplan-Version (plan_ab), steht kein Startdatum
+const gueltigText = r => [r.plan_ab && r.gueltig_von <= r.plan_ab ? '' : 'ab ' + fd(r.gueltig_von), r.gueltig_bis ? 'bis ' + fd(r.gueltig_bis) : ''].filter(Boolean).join(' ') || 'durchgehend';
 function regelTrifft(r, d) {
   const wd = (d.getDay() + 6) % 7 + 1, iso = ds(d);
   if (!r.wochentage.includes(wd) || iso < r.gueltig_von || (r.gueltig_bis && iso > r.gueltig_bis)) return false;
@@ -879,18 +880,19 @@ function regelnHTML(regeln, aenderbar, attr = 'r') {
   return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${aenderbar ? `<td class="num">${aktionen(attr, r.id, 'Regel')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
 }
 // Eigener Dialog: speichert die Regel sofort. alt: bestehende Regel zum Bearbeiten
-function regelDialog(p, akt, fertig, alt) {
+// version: { ab, bis, plan } der Wochenplan-Version, zu der die Regel gehört
+function regelDialog(p, version, fertig, alt) {
   const dlg = dialogAuf(alt ? 'Regel bearbeiten' : 'Regel hinzufügen', true);
-  regelFormular(dlg.firstChild, { p, alt, plan: () => akt, ab: today(), knopf: 'Regel speichern', abbrechen: () => dlg.close(),
-    uebernehmen: async r => { must(alt ? await sb.from('wochenplan_regeln').update(r).eq('id', alt.id) : await sb.from('wochenplan_regeln').insert(r)); dlg.close(); toast('Regel gespeichert'); fertig(); } });
+  regelFormular(dlg.firstChild, { p, alt, plan: () => version.plan, ab: version.ab > today() || (version.bis && version.bis < today()) ? version.ab : today(), gilt: () => version, knopf: 'Regel speichern', abbrechen: () => dlg.close(),
+    uebernehmen: async r => { must(alt ? await sb.from('wochenplan_regeln').update(r).eq('id', alt.id) : await sb.from('wochenplan_regeln').insert({ ...r, plan_ab: version.ab })); dlg.close(); toast('Regel gespeichert'); fertig(); } });
   dlg.showModal(); $('#rf input[name="r_tag"]').focus();
 }
-// Formular für eine Regel. plan(): Wochenplan, aus dem die Arbeitszeiten vorgeschlagen werden; uebernehmen(regel) erhält die geprüfte Regel
-function regelFormular(box, { p, alt, plan, ab, knopf, abbrechen, uebernehmen }) {
+// Formular für eine Regel. plan(): Wochenplan, aus dem die Arbeitszeiten vorgeschlagen werden; gilt(): Zeitraum { ab, bis } der Version; uebernehmen(regel) erhält die geprüfte Regel
+function regelFormular(box, { p, alt, plan, ab, gilt, knopf, abbrechen, uebernehmen }) {
   const tagPills = DAYS.map((d, i) => `<label class="pill"><input type="checkbox" name="r_tag" value="${i + 1}"><span>${d}</span></label>`).join('');
   const nrPills = [1, 2, 3, 4, 5].map(n => `<label class="pill"><input type="checkbox" name="r_nr" value="${n}"><span>${n === 5 ? 'letzter' : n + '.'}</span></label>`).join('');
   box.innerHTML = `<form id="rf" class="card form"><h3>${alt ? 'Regel bearbeiten' : 'Regel hinzufügen'}</h3>
-    <p class="small">${esc(name(p))} · Eine Regel übersteuert den Wochenplan an bestimmten Tagen im gewählten Rhythmus. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.${alt?.id && alt.gueltig_von <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
+    <p class="small">${esc(name(p))} · Eine Regel übersteuert diese Wochenplan-Version an bestimmten Tagen im gewählten Rhythmus. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.${alt?.id && alt.gueltig_von <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
     <fieldset class="field"><legend>Wochentage</legend><div class="pills emp" style="--n:6;--m:6">${tagPills}</div></fieldset>
     <fieldset class="field"><legend>An diesen Tagen</legend>
      <label><input type="radio" name="r_art" value="frei" checked> frei</label> <label style="margin-left:14px"><input type="radio" name="r_art" value="arbeit"> arbeiten</label>
@@ -937,9 +939,9 @@ function regelFormular(box, { p, alt, plan, ab, knopf, abbrechen, uebernehmen })
     }
     const vor = $('#r_vor');
     if (!r.wochentage.length || !r.gueltig_von || (r.rhythmus === 'monat' && !r.monat_nr.length)) { vor.hidden = true; return; }
-    const tr = [], d = new Date(Math.max(new Date(r.gueltig_von + 'T00:00'), new Date(today() + 'T00:00')));
-    for (let i = 0; i < 400 && tr.length < 8; i++, d.setDate(d.getDate() + 1)) if (regelTrifft(r, d)) tr.push(`${WT[d.getDay()]} ${fd(ds(d))}`);
-    vor.innerHTML = tr.length ? `Trifft als Nächstes auf: ${tr.join(' · ')}` : '<span class="warn">Trifft auf keinen Tag.</span>';
+    const v = gilt(), vorbei = v.bis && v.bis < today(), tr = [], d = pd([r.gueltig_von, v.ab, vorbei ? '' : today()].sort().pop());
+    for (let i = 0; i < 400 && tr.length < 8 && (!v.bis || ds(d) <= v.bis); i++, d.setDate(d.getDate() + 1)) if (regelTrifft(r, d)) tr.push(`${WT[d.getDay()]} ${fd(ds(d))}`);
+    vor.innerHTML = tr.length ? `${vorbei ? 'Trifft auf' : 'Trifft als Nächstes auf'}: ${tr.join(' · ')}` : '<span class="warn">Trifft in dieser Version auf keinen Tag.</span>';
     vor.hidden = false;
   };
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
@@ -976,11 +978,17 @@ async function personView(id, wahl = {}) {
   const fJahre = id ? alleFerienJahre(antr, korr) : [], fKonten = await Promise.all(fJahre.map(j => sb.rpc('ferien_konto', { p: id, j }).then(must)));
   if (!fJahre.includes(wahl.jahr)) wahl.jahr = jahr;
   if (!versionen.includes(wahl.ab)) wahl.ab = akt?.ab || versionen[0];
-  const planHTML = (v, i) => {
-    const plan = musterAm(wm, v), naechste = versionen[i + 1], bis = naechste && pd(naechste);
-    if (bis) bis.setDate(bis.getDate() - 1);
-    return `${planTabelle(plan, bis && ds(bis))}
-     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span>${aktionen('v', v, `Version ab ${fd(v)}`)}</div>`;
+  // Letzter Tag einer Version, leer = unbefristet. ohne: Version, die gerade verschoben wird
+  const versionBis = (v, ohne) => { const n = versionen.find(x => x > v && x !== ohne); if (!n) return null; const d = pd(n); d.setDate(d.getDate() - 1); return ds(d); };
+  const versionVon = v => ({ ab: v, bis: versionBis(v), plan: musterAm(wm, v) });
+  const planHTML = v => {
+    const { bis, plan } = versionVon(v);
+    return `${planTabelle(plan, bis)}
+     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span>${aktionen('v', v, `Version ab ${fd(v)}`)}</div>
+     <h3 style="margin-top:24px">Regeln (Rhythmen) dieser Version</h3>
+     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «jeden 1. und 3. Samstag im Monat arbeiten» oder «alle 2 Wochen Freitag frei».</p>
+     ${regelnHTML(regeln.filter(r => r.plan_ab === v), true) || '<p class="small">Keine Regeln.</p>'}
+     <div class="btns" style="margin-top:12px"><button class="btn ghost" data-rneu="${v}" type="button">Regel hinzufügen</button></div>`;
   };
   const ro = !isAdmin() ? 'disabled' : '';
 
@@ -1005,12 +1013,8 @@ async function personView(id, wahl = {}) {
    </form>
    ${id ? `<h2>Wochenplan</h2>
     <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung eine neue Version mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben.</p>
-    ${versionen.length ? chipsHTML('plan', 'Wochenplan-Version', versionen.map((v, i) => ({ wert: v, text: `ab ${fd(v)}${v === akt?.ab ? ' · aktuell' : v > today() ? ' · geplant' : ''}`, html: planHTML(v, i) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}
-    <div class="btns" style="margin-top:14px"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>
-    <h3 style="margin-top:24px">Regeln (Rhythmen)</h3>
-    <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «jeden 1. und 3. Samstag im Monat arbeiten» oder «alle 2 Wochen Freitag frei».</p>
-    ${regelnHTML(regeln, true) || '<p class="small">Keine Regeln.</p>'}
-    <div class="btns" style="margin-top:12px"><button class="btn ghost" id="r_neu" type="button">Regel hinzufügen</button></div>` : ''}
+    <div class="btns" style="margin:14px 0"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>
+    ${versionen.length ? chipsHTML('plan', 'Wochenplan-Version', versionen.map(v => ({ wert: v, text: `ab ${fd(v)}${v === akt?.ab ? ' · aktuell' : v > today() ? ' · geplant' : ''}`, html: planHTML(v) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}` : ''}
    ${id ? `<h2>Ferien</h2>
     ${chipsHTML('jahr', 'Ferienjahr', fJahre.map((j, i) => ({ wert: j, text: String(j), html: ferienJahrHTML(j, fKonten[i], antr, korr.filter(k => k.jahr === j)) })), wahl.jahr)}
     ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}
@@ -1110,7 +1114,7 @@ async function personView(id, wahl = {}) {
   const versionDialog = altAb => {
     const vorlage = altAb ? musterAm(wm, altAb) : akt, titel = altAb ? 'Wochenplan-Version bearbeiten' : 'Neue Wochenplan-Version';
     const dlg = dialogAuf(titel, true);
-    dlg.firstChild.innerHTML = `<div class="card form"><form id="wf"><h3>${titel}</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. ${altAb ? '' : 'Vorausgefüllt mit dem aktuellen Plan. '}Ein Tag ohne Zeiten ist frei.${altAb && altAb <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
+    dlg.firstChild.innerHTML = `<div class="card form"><form id="wf"><h3>${titel}</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. ${altAb ? '' : 'Vorausgefüllt mit dem aktuellen Plan und seinen Regeln. '}Ein Tag ohne Zeiten ist frei.${altAb && altAb <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
      <div class="field" style="max-width:240px"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${altAb || today()}" required></div>
      <table class="wm"><thead><tr><th>Tag</th><th>Von</th><th>Bis</th><th class="opt">Von</th><th class="opt">Bis</th><th class="num">Std.</th></tr></thead><tbody>
      ${DAYS.map((d, i) => { const r = vorlage?.tage[i]; return `<tr data-d="${i + 1}"><td class="d">${d}</td>
@@ -1120,13 +1124,18 @@ async function personView(id, wahl = {}) {
      </tbody><tfoot><tr><td></td><td colspan="2" class="small">Total pro Woche</td><td colspan="2" class="opt"></td><td class="num t" id="w_tot"></td></tr></tfoot></table>
      <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p></form>
      <h3 style="margin-top:24px">Regeln (Rhythmen)</h3>
-     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «alle 2 Wochen Freitag frei». Neue Regeln werden zusammen mit der Version gespeichert.</p>
+     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «alle 2 Wochen Freitag frei». Die Regeln gelten nur für diese Version und werden zusammen mit ihr gespeichert.</p>
      <div id="w_regeln"></div>
      <div class="btns" style="margin:12px 0 20px"><button class="btn ghost" type="button" id="w_rneu">Regel hinzufügen</button></div>
      <div id="w_rform" style="margin:12px 0 20px" hidden></div>
      <div class="btns"><button class="btn" type="submit" form="wf">Version speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></div>`;
     $('#w_abbr').onclick = () => dlg.close();
-    const wf = $('#wf'), neueRegeln = [];
+    const wf = $('#wf');
+    // Regeln der Version (mit id = schon gespeichert); eine neue Version übernimmt Kopien aus der aktuellen
+    const planRegeln = altAb ? regeln.filter(r => r.plan_ab === altAb).map(r => ({ ...r }))
+      : regeln.filter(r => !r.plan_ab || r.plan_ab === akt?.ab).map(r => ({ ...r, id: r.plan_ab ? undefined : r.id }));
+    // In einer neuen Version fallen Regeln weg, die vor ihrem Beginn enden
+    const giltNoch = r => altAb || !r.gueltig_bis || r.gueltig_bis >= abWert;
     const zeilen = () => [...wf.querySelectorAll('tbody tr')].map(tr => {
       const g = c => tr.querySelector(c).value || null;
       const r = { person_id: id, gueltig_ab: $('#w_ab').value, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
@@ -1136,16 +1145,14 @@ async function personView(id, wahl = {}) {
     });
     let abWert = $('#w_ab').value;
     const regelnZeigen = () => {
-      const weiter = regeln.filter(r => !r.gueltig_bis || r.gueltig_bis >= abWert);
-      $('#w_regeln').innerHTML = `${weiter.length ? `<p class="small"><b>Bestehende Regeln, die weiter gelten</b></p>${regelnHTML(weiter, false)}` : ''}
-       ${neueRegeln.length ? `<p class="small"><b>Neu mit dieser Version</b></p>${regelnHTML(neueRegeln.map((r, i) => ({ ...r, id: i })), true, 'e')}` : ''}`;
-      dlg.querySelectorAll('[data-dele]').forEach(b => b.onclick = () => { neueRegeln.splice(+b.dataset.dele, 1); regelnZeigen(); });
-      dlg.querySelectorAll('[data-edite]').forEach(b => b.onclick = () => regelAuf(neueRegeln[+b.dataset.edite]));
+      $('#w_regeln').innerHTML = regelnHTML(planRegeln.map((r, i) => ({ ...r, id: i, plan_ab: abWert })).filter(giltNoch), true, 'e') || '<p class="small">Keine Regeln.</p>';
+      dlg.querySelectorAll('[data-dele]').forEach(b => b.onclick = () => { planRegeln.splice(+b.dataset.dele, 1); regelnZeigen(); });
+      dlg.querySelectorAll('[data-edite]').forEach(b => b.onclick = () => regelAuf(planRegeln[+b.dataset.edite]));
     };
     const regelZu = () => { $('#w_rform').hidden = true; $('#w_rform').innerHTML = ''; $('#w_rneu').hidden = false; };
     const regelAuf = alt => {
-      regelFormular($('#w_rform'), { p, alt, plan: () => ({ tage: zeilen() }), ab: abWert, knopf: 'Regel übernehmen', abbrechen: () => { regelZu(); $('#w_rneu').focus(); },
-        uebernehmen: r => { const i = neueRegeln.indexOf(alt); if (i < 0) neueRegeln.push(r); else neueRegeln[i] = r; $('#werr').textContent = ''; regelZu(); regelnZeigen(); $('#w_rneu').focus(); } });
+      regelFormular($('#w_rform'), { p, alt, plan: () => ({ tage: zeilen() }), ab: abWert, gilt: () => ({ ab: abWert, bis: versionBis(abWert, altAb) }), knopf: 'Regel übernehmen', abbrechen: () => { regelZu(); $('#w_rneu').focus(); },
+        uebernehmen: r => { const i = planRegeln.indexOf(alt); if (i < 0) planRegeln.push(r); else planRegeln[i] = { ...r, id: alt.id }; $('#werr').textContent = ''; regelZu(); regelnZeigen(); $('#w_rneu').focus(); } });
       $('#w_rneu').hidden = true; $('#w_rform').hidden = false;
       $('#rf input[name="r_tag"]').focus(); $('#rf').scrollIntoView({ block: 'nearest' });
     };
@@ -1153,9 +1160,9 @@ async function personView(id, wahl = {}) {
     // Regeln, die mit der Version beginnen, wandern mit, wenn sich das Startdatum ändert
     $('#w_ab').onchange = () => {
       const neu = $('#w_ab').value; if (!neu) return;
-      neueRegeln.forEach(r => { if (r.gueltig_von === abWert) r.gueltig_von = neu; });
-      const rv = $('#r_von'); if (rv?.value === abWert) { rv.value = neu; rv.dispatchEvent(new Event('change', { bubbles: true })); }
-      abWert = neu; regelnZeigen();
+      planRegeln.forEach(r => { if (r.gueltig_von === abWert) r.gueltig_von = neu; });
+      const rv = $('#r_von'); if (rv?.value === abWert) rv.value = neu;
+      abWert = neu; regelnZeigen(); if (rv) rv.dispatchEvent(new Event('change', { bubbles: true }));
     };
     regelnZeigen();
     const calc = () => {
@@ -1178,39 +1185,30 @@ async function personView(id, wahl = {}) {
       const rows = zeilen();
       const bad = rows.find(r => (r.von1 && r.bis1 <= r.von1) || (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)));
       if (bad) { $('#werr').textContent = `${DAYS_L[bad.wochentag - 1]}: Die Zeiten passen nicht (Ende vor Beginn oder Blöcke überschneiden sich).`; return; }
-      if (neueRegeln.some(r => r.gueltig_bis && r.gueltig_bis < r.gueltig_von)) { $('#werr').textContent = 'Bei einer neuen Regel liegt das Enddatum vor dem Startdatum. Bitte löschen und neu erfassen.'; return; }
-      if (ab !== altAb && versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Überschreiben?`)) return;
+      const gueltig = planRegeln.filter(giltNoch);
+      if (gueltig.some(r => r.gueltig_bis && r.gueltig_bis < r.gueltig_von)) { $('#werr').textContent = 'Bei einer Regel liegt das Enddatum vor dem Startdatum. Bitte bearbeiten oder löschen.'; return; }
+      if (ab !== altAb && versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Mitsamt ihren Regeln überschreiben?`)) return;
       const knopf = dlg.querySelector('[form="wf"]'); knopf.disabled = true;
-      let planGespeichert = false;
       try {
-        must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', ab));
-        must(await sb.from('wochenmuster').insert(rows));
-        if (altAb && altAb !== ab) must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', altAb));
-        if (altAb) altAb = ab;
-        planGespeichert = true; wahl.ab = ab;
-        // Einzeln und der Reihe nach: Am selben Tag zählt die zuletzt erfasste Regel (Spalte erstellt)
-        while (neueRegeln.length) { must(await sb.from('wochenplan_regeln').insert(neueRegeln[0])); neueRegeln.shift(); }
-        dlg.close(); toast('Wochenplan gespeichert'); neuLaden();
-      } catch (er) {
-        knopf.disabled = false; regelnZeigen();
-        $('#werr').textContent = planGespeichert ? 'Der Wochenplan ist gespeichert, aber nicht alle neuen Regeln: ' + fehler(er) : fehler(er);
-        if (planGespeichert) neuLaden();
-      }
+        must(await sb.rpc('wochenplan_speichern', { p: id, ab, alt: altAb || null, tage: rows, regeln: gueltig }));
+        wahl.ab = ab; dlg.close(); toast('Wochenplan gespeichert'); neuLaden();
+      } catch (er) { knopf.disabled = false; $('#werr').textContent = fehler(er); }
     };
     dlg.showModal(); $('#w_ab').focus();
   };
   $('#w_neu').onclick = () => versionDialog();
   app.querySelectorAll('[data-editv]').forEach(b => b.onclick = () => versionDialog(b.dataset.editv));
-  $('#r_neu').onclick = () => regelDialog(p, akt, neuLaden);
-  app.querySelectorAll('[data-editr]').forEach(b => b.onclick = () => regelDialog(p, akt, neuLaden, regeln.find(r => r.id === b.dataset.editr)));
+  app.querySelectorAll('[data-rneu]').forEach(b => b.onclick = () => regelDialog(p, versionVon(b.dataset.rneu), neuLaden));
+  app.querySelectorAll('[data-editr]').forEach(b => b.onclick = () => { const r = regeln.find(x => x.id === b.dataset.editr); regelDialog(p, versionVon(r.plan_ab), neuLaden, r); });
   document.querySelectorAll('[data-delr]').forEach(b => b.onclick = async () => {
     if (!confirm('Regel löschen? Sie gilt dann auch rückwirkend nicht mehr. Soll sie nur ab einem Datum aufhören, bearbeite sie und setze ein Enddatum.')) return;
     try { must(await sb.from('wochenplan_regeln').delete().eq('id', b.dataset.delr)); toast('Gelöscht'); neuLaden(); }
     catch (er) { toast(fehler(er)); }
   });
   document.querySelectorAll('[data-delv]').forEach(b => b.onclick = async () => {
-    if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?`)) return;
-    try { must(await sb.from('wochenmuster').delete().eq('person_id', id).eq('gueltig_ab', b.dataset.delv)); toast('Gelöscht'); neuLaden(); }
+    const n = regeln.filter(r => r.plan_ab === b.dataset.delv).length;
+    if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?${n ? ` ${n === 1 ? 'Ihre Regel wird' : `Ihre ${n} Regeln werden`} ebenfalls gelöscht.` : ''}`)) return;
+    try { must(await sb.rpc('wochenplan_loeschen', { p: id, ab: b.dataset.delv })); toast('Gelöscht'); neuLaden(); }
     catch (er) { toast(fehler(er)); }
   });
 }
