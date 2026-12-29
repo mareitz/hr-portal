@@ -26,6 +26,7 @@ Die Tabellen `people`, `reviews`, `forms` und `signatures` stammen aus der erste
   - eingeschaltet lassen.
   - «Confirm email» darf eingeschaltet bleiben.
 - Nur Personen, die im Portal erfasst sind, können sich anmelden. Eine Sperre in der Datenbank weist alle anderen Adressen ab.
+- Adressen mit einem älteren Login (z. B. nach einem Adresswechsel) erhalten weiterhin einen Code. Ist die Adresse keiner Person mehr zugeordnet, meldet das Portal sie gleich wieder ab und zeigt einen Hinweis. Lösung: mit der erfassten Adresse anmelden oder unter Admin → Person die Adresse anpassen.
 
 Solange Schritt 3 nicht erledigt ist, verschickt Supabase die Anmelde-Mails selbst. Das funktioniert nur für Adressen von Mitgliedern des Supabase-Teams und höchstens für wenige Mails pro Stunde. Zum Testen reicht das.
 

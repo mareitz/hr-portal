@@ -40,6 +40,7 @@ const must = ({ data, error }) => { if (error) throw error; return data; };
 
 /* ---------- Zustand ---------- */
 let me = null, EIN = null;
+let abmeldeGrund = ''; // Hinweis für die Anmeldeseite, überlebt das Ereignis SIGNED_OUT
 const isAdmin = () => me?.rolle === 'admin';
 const isChef = () => me?.rolle === 'vorgesetzt' || isAdmin();
 
@@ -91,12 +92,18 @@ function codeView(email) {
 
 /* ---------- Start ---------- */
 async function start(session) {
-  if (!session) { me = null; return loginView(); }
+  if (!session) { me = null; const grund = abmeldeGrund; abmeldeGrund = ''; return loginView(grund); }
   try {
     me = must(await sb.from('personen').select('*').eq('user_id', session.user.id).maybeSingle());
     EIN = must(await sb.from('einstellungen').select('*').eq('id', 1).single());
   } catch (e) { app.innerHTML = `<div class="note bad">${esc(fehler(e))}</div>`; return; }
-  if (!me) { await sb.auth.signOut(); return loginView('Dein Login ist keiner Person zugeordnet. Wende dich an HR.'); }
+  if (!me) {
+    // signOut() löst SIGNED_OUT aus, das start(null) aufruft und dort den Hinweis anzeigt
+    abmeldeGrund = `Die Adresse ${session.user.email} ist im Portal keiner Person zugeordnet. Melde dich mit der Adresse an, die bei HR erfasst ist, oder wende dich an HR.`;
+    const { error } = await sb.auth.signOut();
+    if (error) loginView(abmeldeGrund);
+    return;
+  }
   $('#who').textContent = name(me);
   $('#logout').hidden = false;
   const nav = $('#nav'); nav.hidden = false;
