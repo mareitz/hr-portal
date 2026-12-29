@@ -164,7 +164,7 @@ So rechnet das Portal:
 - **Ablösung:** Ein neuer Plan löst frühere nur in den Monaten ab, in denen er selbst gilt. Ein Plan «jeden Monat» löst ab seinem Startdatum alle früheren ab. Ein Plan «jeden 2. Monat» lässt einen laufenden Plan in den anderen Monaten weiter gelten.
 - **Monate ohne Plan:** Dort gilt Montag bis Freitag nach Pensum. Der Dialog warnt davor.
 - **Startdatum:** Pro Startdatum gibt es nur einen Plan. Speichern überschreibt nie einen anderen.
-- Der Dialog zeigt vor dem Speichern, welcher Plan in den nächsten sechs Monaten gilt und welcher bisherige Plan endet.
+- **Dauer:** Ein Plan gilt unbefristet, bis ein neuer ihn ablöst. Der Dialog zeigt das vor dem Speichern an, dazu eine Vorschau der ersten sechs Monate und welcher bisherige Plan endet.
 - Kalender, Ferienzählung, Zeiten und app-room-Liste rechnen damit. Mitarbeitende sehen auf der Übersicht alle laufenden Pläne.
 
 Die früheren Regeln für einzelne Wochentage («alle 2 Wochen Freitag frei») gibt es nicht mehr. `portal-monatsplan.sql` rechnet sie nicht mehr ein, auch rückwirkend für nicht genehmigte Monate. Die Tabelle `wochenplan_regeln` bleibt als Archiv bestehen. `portal-regeln.sql` und `portal-planregeln.sql` braucht es bei einer Neuinstallation weiterhin, weil spätere Dateien darauf aufbauen.

@@ -1054,9 +1054,9 @@ async function personView(id, wahl = {}) {
       if (!ab) { vor.hidden = true; return; }
       vor.hidden = false;
       if (andere.some(x => x.ab === ab)) { vor.innerHTML = `<span class="warn">Ab ${fd(ab)} gibt es schon einen Wochenplan. Bearbeite ihn oder wähle ein anderes Datum.</span>`; return; }
-      const neu = [...andere, { ab, takt }].sort((a, b) => a.ab < b.ab ? -1 : 1);
+      const dieser = { ab, takt }, neu = [...andere, dieser].sort((a, b) => a.ab < b.ab ? -1 : 1), ende = planEnde(neu, dieser);
       const enden = andere.filter(x => { const e = planEnde(neu, x); return e && e !== planEnde(plaene, plaene.find(y => y.ab === x.ab)); });
-      vor.innerHTML = `${monateHTML(neu, ab, ab)}${enden.map(x => `<div>Der Wochenplan ab ${fd(x.ab)} gilt damit bis ${fd(planEnde(neu, x))}.</div>`).join('')}`;
+      vor.innerHTML = `<p style="margin:0 0 10px">${ende ? `Dieser Wochenplan gilt bis ${fd(ende)}, danach löst ihn ein bereits erfasster ab.` : 'Dieser Wochenplan gilt unbefristet, bis ein neuer ihn ablöst.'}</p><b>Vorschau der ersten 6 Monate</b>${monateHTML(neu, ab, ab)}${enden.map(x => `<div>Der Wochenplan ab ${fd(x.ab)} gilt damit bis ${fd(planEnde(neu, x))}.</div>`).join('')}`;
     };
     $('#w_ab').onchange = $('#w_takt').onchange = vorschau; vorschau();
     const calc = () => {
