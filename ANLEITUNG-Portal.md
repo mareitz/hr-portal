@@ -145,7 +145,7 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 
 Unter Admin → Person (oder Team → Person) sind Wochenpläne und Ferien über Chips organisiert. Sichtbar ist immer nur der gewählte Eintrag.
 
-- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. «Version löschen» löscht die geöffnete.
+- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. Stift und Papierkorb unter dem Plan bearbeiten oder löschen die geöffnete Version. Beim Bearbeiten lässt sich auch das Startdatum verschieben. Änderungen an einer laufenden oder vergangenen Version gelten rückwirkend, genehmigte Monate bleiben unverändert. Soll eine Änderung erst ab einem Datum gelten, eine neue Version erfassen.
 - **Ferien:** ein Chip pro Jahr, geöffnet ist das laufende. Das nächste Jahr ist immer dabei. Vergangene Jahre erscheinen ab 2027 lückenlos, frühere nur, wenn dafür Anträge oder Korrekturen bestehen. Ferienkonto, Anträge, Überzeitkompensation und Korrekturen gelten für das gewählte Jahr. Ein Antrag über den Jahreswechsel steht in beiden Jahren.
 
 Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt; Regeln lassen sich im selben Dialog erfassen (Abschnitt 8). Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
@@ -157,7 +157,7 @@ Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«
    - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
    - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
    - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
-- Im Wochenplan-Dialog beginnt eine neue Regel am Startdatum der Version und wird erst mit «Version speichern» gespeichert. Bestehende Regeln gelten weiter und sind dort aufgeführt; gelöscht werden sie in der Personenansicht.
+- Im Wochenplan-Dialog beginnt eine neue Regel am Startdatum der Version und wird erst mit «Version speichern» gespeichert. Bestehende Regeln gelten weiter und sind dort aufgeführt; bearbeitet (Stift) oder gelöscht (Papierkorb) werden sie in der Personenansicht. Soll eine Regel aufhören, sie bearbeiten und ein Enddatum setzen. Beim Bearbeiten bleibt die Rangfolge der Regeln gleich.
 - Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
 - Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
 

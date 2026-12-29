@@ -114,3 +114,8 @@ input[type=email],input[type=number],input[type=time]{font:16px var(--f);color:v
 .wahl button:hover{border-color:var(--ink)}
 .wahl button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 @media(max-width:700px){.dlg .tbl .nowrap{white-space:normal}.dlg .tbl td{padding:10px 6px}.wm tfoot .num{white-space:normal}}
+/* Icon-Buttons (Bearbeiten, Löschen) */
+.ibs{display:inline-flex;gap:6px}
+.ib{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);cursor:pointer}
+.ib svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib:hover{border-color:currentColor}.ib.weg:hover{color:var(--bad)}
