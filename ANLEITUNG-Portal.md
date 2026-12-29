@@ -126,7 +126,7 @@ app-room hat keine Schnittstelle. Eingetragen wird deshalb über den Browser, du
 Was auf die Liste kommt (Portal → app-room):
 - **Ferien genehmigt:** eintragen. Ganze Tage als «Ferien» (FE) von–bis. Erster Tag halb = «Nachmittag Frei» (NF), letzter Tag halb = «Vormittag Frei» (VF), beides mit **4 Stunden**, sonst stimmt das Auftragsbuch nicht. Ein einzelner halber Tag: Die Person wählt im Antrag Vormittag oder Nachmittag.
 - **Ferien storniert:** in app-room löschen. War noch nichts eingetragen, verschwindet der Punkt einfach.
-- **Wochenplan oder Regel gespeichert oder gelöscht:** Die freien Tage ab heute als **Terminserie «Frei»** anpassen, bei Wochen-Rhythmen mit «alle n Wochen». Freie Tage aus Monatsregeln (z. B. «2. und 4. Samstag») kommen als einzelne Tage «Frei», bis Ende des nächsten Jahres. app-room verlangt ein Enddatum: bis zum nächsten Wechsel, sonst bis 31.12.2030.
+- **Wochenplan gespeichert oder gelöscht:** Die freien Tage ab heute als wöchentliche **Terminserie «Frei»** anpassen. Ist ein Tag nur jeden 2. Monat frei, gibt es eine Serie pro Monat, bis Ende des nächsten Jahres. Danach den Wochenplan im Portal nochmals speichern, dann kommen die nächsten Monate auf die Liste. app-room verlangt ein Enddatum: bis zum nächsten Wechsel, sonst bis 31.12.2030.
 
 Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre Frei-Serien mit app-room. Abweichungen schreibt sie in die Notiz des Punkts, korrigiert aber nichts selbst. Andere Abwesenheiten (Krank, Berufsschule, ÜK, Feiertage) bleiben unberührt.
 
@@ -145,23 +145,29 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 
 Unter Admin → Person (oder Team → Person) sind Wochenpläne und Ferien über Chips organisiert. Sichtbar ist immer nur der gewählte Eintrag.
 
-- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. Darunter stehen die Regeln dieser Version. Stift und Papierkorb bearbeiten oder löschen die geöffnete Version mitsamt ihren Regeln. Beim Bearbeiten lässt sich auch das Startdatum verschieben. Änderungen an einer laufenden oder vergangenen Version gelten rückwirkend, genehmigte Monate bleiben unverändert. Soll eine Änderung erst ab einem Datum gelten, eine neue Version erfassen.
+- **Wochenplan:** ein Chip pro Plan, auch für vergangene und geplante. Geöffnet ist der Plan, der heute gilt. Stift und Papierkorb bearbeiten oder löschen den geöffneten Plan. Beim Bearbeiten lassen sich auch Startdatum und Monatsrhythmus ändern (Abschnitt 8). Änderungen an einem laufenden oder vergangenen Plan gelten rückwirkend, genehmigte Monate bleiben unverändert. Soll eine Änderung erst ab einem Datum gelten, einen neuen Wochenplan erfassen.
 - **Ferien:** ein Chip pro Jahr, geöffnet ist das laufende. Das nächste Jahr ist immer dabei. Vergangene Jahre erscheinen ab 2027 lückenlos, frühere nur, wenn dafür Anträge oder Korrekturen bestehen. Ferienkonto, Anträge, Überzeitkompensation und Korrekturen gelten für das gewählte Jahr. Ein Antrag über den Jahreswechsel steht in beiden Jahren.
 
-Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt; Regeln lassen sich im selben Dialog erfassen (Abschnitt 8). Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
+Unter Admin → Person öffnen **«Neuen Wochenplan erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit dem aktuellen Plan vorausgefüllt. Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
 
-## 8. Regeln (Rhythmen) im Wochenplan
+## 8. Wochenpläne im Monatsrhythmus
 
-1. **SQL Editor:** `supabase/portal-regeln.sql` ausführen (nach `portal-kalender.sql`). Als letzte aller Dateien, nach `portal-wochenansicht.sql`, folgt `supabase/portal-planregeln.sql`: Sie bindet die Regeln an die Wochenplan-Versionen.
-2. Unter Admin → Person (oder Team → Person) → Version wählen → Stift (oder **«Neue Wochenplan-Version erfassen»**) → im Dialog **«Regel hinzufügen»**:
-   - Wochentage wählen, «frei» oder «arbeiten» (mit Zeiten).
-   - Wiederholen: jede Woche, alle 2, 3 oder 4 Wochen ab der Startwoche, oder monatlich am 1., 2., 3., 4. oder letzten Wochentag (mehrere möglich, z. B. 1. und 3.).
-   - Ab und, freiwillig, bis. Die Vorschau zeigt die nächsten Tage, auf die die Regel trifft.
-- **Eine Regel gehört zu genau einer Wochenplan-Version** und gilt nur, solange diese Version gilt. Eine neue Version übernimmt die Regeln der aktuellen als Kopie; im Dialog lassen sie sich ändern oder löschen, ohne die bisherige Version zu berühren. Wird eine Version gelöscht, verschwinden auch ihre Regeln.
-- Früher galten Regeln über alle Versionen. `portal-planregeln.sql` hat sie auf jede betroffene Version kopiert; am Einsatzplan hat sich dadurch nichts geändert.
-- Regeln werden nur im Dialog der Version bearbeitet (Stift) oder gelöscht (Papierkorb); die Personenansicht zeigt sie nur an. Soll eine Regel aufhören, sie bearbeiten und ein Enddatum setzen. Alles wird erst mit «Version speichern» übernommen.
-- Der Wochenplan ist der Grundplan; die Regel übersteuert ihn an den getroffenen Tagen. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.
-- Kalender, Ferienzählung und app-room-Liste rechnen mit den Regeln. Mitarbeitende sehen ihre Regeln auf der Übersicht.
+1. **SQL Editor:** `supabase/portal-monatsplan.sql` als letzte aller Dateien ausführen (nach `portal-planregeln.sql`).
+2. Unter Admin → Person (oder Team → Person) → **«Neuen Wochenplan erfassen»** oder Stift → **«Gilt»**: jeden Monat oder jeden 2. Monat, gezählt ab dem Monat des Startdatums.
+
+**Beispiel:** Eine Person arbeitet abwechselnd einen Monat am Samstag statt am Montag und einen Monat am Montag statt am Samstag.
+- Plan 1: gültig ab 1. Januar, jeden 2. Monat, Montag frei. Er gilt im Januar, März, Mai usw.
+- Plan 2: gültig ab 1. Februar, jeden 2. Monat, Samstag frei. Er gilt im Februar, April, Juni usw.
+
+So rechnet das Portal:
+- **Pro Tag gilt genau ein Plan:** der zuletzt begonnene, der in diesem Monat gilt. Die beiden Pläne im Beispiel laufen nebeneinander und lösen sich nicht ab.
+- **Ablösung:** Ein neuer Plan löst frühere nur in den Monaten ab, in denen er selbst gilt. Ein Plan «jeden Monat» löst ab seinem Startdatum alle früheren ab. Ein Plan «jeden 2. Monat» lässt einen laufenden Plan in den anderen Monaten weiter gelten.
+- **Monate ohne Plan:** Dort gilt Montag bis Freitag nach Pensum. Der Dialog warnt davor.
+- **Startdatum:** Pro Startdatum gibt es nur einen Plan. Speichern überschreibt nie einen anderen.
+- Der Dialog zeigt vor dem Speichern, welcher Plan in den nächsten sechs Monaten gilt und welcher bisherige Plan endet.
+- Kalender, Ferienzählung, Zeiten und app-room-Liste rechnen damit. Mitarbeitende sehen auf der Übersicht alle laufenden Pläne.
+
+Die früheren Regeln für einzelne Wochentage («alle 2 Wochen Freitag frei») gibt es nicht mehr. `portal-monatsplan.sql` rechnet sie nicht mehr ein, auch rückwirkend für nicht genehmigte Monate. Die Tabelle `wochenplan_regeln` bleibt als Archiv bestehen. `portal-regeln.sql` und `portal-planregeln.sql` braucht es bei einer Neuinstallation weiterhin, weil spätere Dateien darauf aufbauen.
 
 ## 9. Absenzen genehmigen
 
@@ -176,7 +182,7 @@ Vorgesetzte und Admin finden die offenen Anträge unten auf der Seite **Kalender
 **So rechnet das Portal**
 - **Soll:** Jeder Montag bis Freitag zählt 43 h ÷ 5 × Pensum (bei 100 % 8:36 h). Jeder Feiertag Mo–Fr senkt das Soll für alle, egal ob die Person an dem Tag gearbeitet hätte. Genehmigte Ferien senken es um genau die Stunden, die laut Einsatzplan geplant waren; der Saldo ändert sich durch Ferien also nie. Daraus ergeben sich Monats- und Jahressoll.
 - **Verkürzte Arbeitstage:** Am 24.12., am 31.12., am Gründonnerstag und am Mittwoch vor Auffahrt sinkt das Soll um 1 h × Pensum (nur Mo–Fr). Weil um 16:00 geschlossen wird, enden die vorausgefüllten Einträge spätestens dann. Was danach zum Soll fehlt, bleibt als Minus im Saldo. Kalender und Zeiten zeigen den Hinweis beim Tag. Tage, Arbeitsschluss und Stunden stehen in der Funktion `kurztage` in `portal-wochenansicht.sql`.
-- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan und Regeln (Feiertage und Ferien = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
+- **Gearbeitet:** Vorausgefüllt mit den Stunden laut Wochenplan (Feiertage und Ferien = 0). Bei einem halben Ferientag bleibt der Block am Vormittag oder am Nachmittag stehen. Nur Abweichungen werden eingetragen.
 - **Saldo:** Gearbeitet − Soll ab dem Startdatum, plus Korrekturen.
 
 **Überzeit kompensieren**

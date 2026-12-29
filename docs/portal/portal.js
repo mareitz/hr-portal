@@ -50,12 +50,28 @@ const stunden = r => {
   return (r?.von1 ? t(r.bis1) - t(r.von1) : 0) + (r?.von2 ? t(r.bis2) - t(r.von2) : 0);
 };
 const sollWoche = p => (p.pensum / 100) * Number(EIN.vollzeit_stunden);
-// Aktuelle Version des Wochenmusters (gueltig_ab <= Stichtag) als Array Mo–Sa
+// Wochenpläne: ein Plan gilt ab seinem Startdatum jeden Monat (takt 1) oder nur jeden 2. Monat, gezählt ab dem Startmonat (takt 2).
+// Pro Tag gilt genau einer: der zuletzt begonnene, der in diesem Monat gilt (gleiche Logik wie plan_version in der Datenbank)
+const monatNr = tag => +tag.slice(0, 4) * 12 + +tag.slice(5, 7) - 1;
+const plaeneAus = rows => [...new Map(rows.map(r => [r.gueltig_ab, { ab: r.gueltig_ab, takt: r.alle_monate || 1 }])).values()].sort((a, b) => a.ab < b.ab ? -1 : 1);
+const planAm = (plaene, tag) => plaene.filter(x => x.ab <= tag && (monatNr(tag) - monatNr(x.ab)) % x.takt === 0).pop() || null;
+// Letzter Tag, an dem ein Plan gilt; leer = unbefristet. Er endet erst, wenn spätere Pläne alle seine Monate abdecken
+function planEnde(plaene, x) {
+  const spaeter = plaene.filter(y => y.ab > x.ab), starts = [];
+  for (let i = 0; i < 2; i += x.takt) {
+    const n = spaeter.find(y => (monatNr(x.ab) + i - monatNr(y.ab)) % y.takt === 0);
+    if (!n) return null;
+    starts.push(n.ab);
+  }
+  const d = pd(starts.sort().pop());
+  do d.setDate(d.getDate() - 1); while (ds(d) > x.ab && planAm(plaene, ds(d)) !== x);
+  return ds(d);
+}
+const taktText = x => x.takt === 1 ? 'jeden Monat' : `jeden 2. Monat (${MONATE.filter((_, i) => (i - monatNr(x.ab)) % 2 === 0).join(', ')})`;
+// Plan am Stichtag samt Zeiten Mo–Sa
 function musterAm(rows, stichtag = today()) {
-  const versionen = [...new Set(rows.map(r => r.gueltig_ab))].sort();
-  const v = versionen.filter(x => x <= stichtag).pop();
-  if (!v) return null;
-  return { ab: v, tage: DAYS.map((_, i) => rows.find(r => r.gueltig_ab === v && r.wochentag === i + 1) || null) };
+  const x = planAm(plaeneAus(rows), stichtag);
+  return x && { ...x, tage: DAYS.map((_, i) => rows.find(r => r.gueltig_ab === x.ab && r.wochentag === i + 1) || null) };
 }
 
 /* Anmeldelink per Mail (Selbstanmeldung und Einladung durch den Admin; die eigene Anmeldung bleibt bestehen) */
@@ -153,16 +169,17 @@ addEventListener('hashchange', route);
 /* ---------- Übersicht (eigene Daten) ---------- */
 async function homeView() {
   const jahr = new Date().getFullYear();
-  const [wm, regeln, chef, fei, konto, antr, saldo] = await Promise.all([
+  const [wm, chef, fei, konto, antr, saldo] = await Promise.all([
     sb.from('wochenmuster').select('*').eq('person_id', me.id).then(must),
-    sb.from('wochenplan_regeln').select('*').eq('person_id', me.id).order('erstellt').then(must),
     me.vorgesetzt_id ? sb.from('personen').select('vorname,nachname,email').eq('id', me.vorgesetzt_id).maybeSingle().then(must) : null,
     sb.rpc('feiertage', { j: jahr }).then(must),
     sb.rpc('ferien_konto', { p: me.id, j: jahr }).then(must),
     sb.from('ferien_antraege').select('*').eq('person_id', me.id).gte('bis', (jahr - 1) + '-01-01').order('von', { ascending: false }).then(must),
     sb.rpc('zeit_saldo', { p: me.id, bis: today() }).then(must),
   ]);
-  const akt = musterAm(wm), meineRegeln = regeln.filter(r => (!r.plan_ab || r.plan_ab === akt?.ab) && (!r.gueltig_bis || r.gueltig_bis >= today()));
+  const akt = musterAm(wm), plaene = plaeneAus(wm);
+  // Laufende Pläne, der heutige zuerst, dazu geplante für jeden 2. Monat
+  const meinePlaene = plaene.filter(x => (x.ab <= today() || x.takt === 2) && (planEnde(plaene, x) || '9') >= today()).sort((a, b) => (b.ab === akt?.ab) - (a.ab === akt?.ab));
   const ist = akt ? akt.tage.reduce((a, r) => a + stunden(r), 0) : 0;
   const kt = await kurztage(jahr);
   const kommende = [...fei, ...Object.entries(kt).map(([datum, k]) => ({ datum, name: `${k.name} (${k.kurz})` }))].filter(f => f.datum >= today()).sort((a, b) => a.datum < b.datum ? -1 : 1);
@@ -172,15 +189,15 @@ async function homeView() {
    <div class="btns" style="margin:16px 0 8px"><button class="btn" id="neu">Absenz anfragen</button></div>
    ${ferienHTML(jahre, konten, antr, true)}
    <h2>Dein Wochenplan</h2>
-   <p class="small">Soll ${hm(sollWoche(me))} h pro Woche · geplant ${akt ? hm(ist) + ' h' : '–'}</p>${akt ? planTabelle(akt) : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
-   ${meineRegeln.length ? `<h3 style="margin-top:18px">Abweichungen im Rhythmus</h3>${regelnHTML(meineRegeln)}` : ''}
+   <p class="small">Soll ${hm(sollWoche(me))} h pro Woche${meinePlaene.length > 1 ? '. Deine Wochenpläne wechseln sich ab.' : ` · geplant ${akt ? hm(ist) + ' h' : '–'}`}</p>
+   ${meinePlaene.length ? meinePlaene.map(x => `${meinePlaene.length > 1 ? `<h3 style="margin-top:18px">${x.ab === akt?.ab ? 'Gilt heute' : x.ab > today() ? 'Geplant' : 'Gilt in anderen Monaten'}</h3>` : ''}${planTabelle(musterAm(wm, x.ab), planEnde(plaene, x))}`).join('') : '<div class="empty">Für dich ist noch kein Wochenplan hinterlegt.</div>'}
    <h2>Feiertage und verkürzte Arbeitstage ${jahr}</h2>
    ${kommende.length ? `<table class="tbl">${kommende.map(f => `<tr><td class="nowrap">${fd(f.datum)}</td><td>${esc(f.name)}</td></tr>`).join('')}</table>` : `<p class="small">Keine weiteren Feiertage in diesem Jahr.</p>`}`;
   $('#neu').onclick = () => ferienDialog(homeView);
   zurueckziehenButtons(homeView);
 }
 function planTabelle(akt, bis) {
-  return `<p class="small">Gültig ab ${fd(akt.ab)}${bis ? ' bis ' + fd(bis) : ''}</p><table class="tbl"><thead><tr><th>Tag</th><th>Zeiten</th><th class="num">Stunden</th></tr></thead><tbody>
+  return `<p class="small">Gültig ab ${fd(akt.ab)}${bis ? ' bis ' + fd(bis) : ''}, ${taktText(akt)}</p><table class="tbl"><thead><tr><th>Tag</th><th>Zeiten</th><th class="num">Stunden</th></tr></thead><tbody>
    ${akt.tage.map((r, i) => `<tr><td>${DAYS_L[i]}</td><td>${r?.von1 ? esc(r.von1.slice(0, 5) + '–' + r.bis1.slice(0, 5)) + (r.von2 ? ' · ' + esc(r.von2.slice(0, 5) + '–' + r.bis2.slice(0, 5)) : '') : '<span class="small">frei</span>'}</td><td class="num">${r?.von1 ? hm(stunden(r)) : ''}</td></tr>`).join('')}
    </tbody></table>`;
 }
@@ -819,7 +836,7 @@ async function approomView() {
     sb.from('approom_liste').select('*').neq('status', 'offen').order('erledigt_am', { ascending: false }).limit(20).then(must),
   ]);
   const eintr = o => o.aktion === 'wochenplan'
-    ? (o.eintraege.length ? `${o.eintraege.some(e => e.wochentage) ? `<table class="tbl"><thead><tr><th>Art</th><th>Freie Wochentage</th><th>Rhythmus</th><th>Von</th><th>Bis</th></tr></thead><tbody>${o.eintraege.filter(e => e.wochentage).map(e => `<tr><td>FR – ${AR_ART.FR}</td><td>${e.wochentage.join(', ')}</td><td>${(e.alle_wochen || 1) === 1 ? 'jede Woche' : `alle ${e.alle_wochen} Wochen`}</td><td>${fd(e.von)}</td><td>${e.bis ? fd(e.bis) : 'offen'}</td></tr>`).join('')}</tbody></table>` : ''}${o.eintraege.filter(e => e.einzeltage).map(e => `<p class="small" style="margin-top:8px"><b>Einzelne freie Tage (FR, Abwesenheit «Frei», ganzer Tag)</b> – aus Monatsregeln, bis Ende nächsten Jahres: ${e.einzeltage.map(fd).join(', ')}</p>`).join('')}` : '<p class="small">Kein Wochenplan mehr: bestehende Frei-Serien ab heute beenden.</p>')
+    ? (o.eintraege.length ? `<table class="tbl"><thead><tr><th>Art</th><th>Freie Wochentage</th><th>Rhythmus</th><th>Von</th><th>Bis</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>FR – ${AR_ART.FR}</td><td>${e.wochentage.join(', ')}</td><td>${(e.alle_wochen || 1) === 1 ? 'jede Woche' : `alle ${e.alle_wochen} Wochen`}</td><td>${fd(e.von)}</td><td>${e.bis ? fd(e.bis) : 'offen'}</td></tr>`).join('')}</tbody></table>` : '<p class="small">Kein Wochenplan mehr: bestehende Frei-Serien ab heute beenden.</p>')
     : `<table class="tbl"><thead><tr><th>Art</th><th>Von</th><th>Bis</th><th class="num">Stunden</th></tr></thead><tbody>${o.eintraege.map(e => `<tr><td>${e.art} – ${AR_ART[e.art]}</td><td>${fd(e.von)}</td><td>${fd(e.bis)}</td><td class="num">${e.stunden ?? ''}</td></tr>`).join('')}</tbody></table>`;
   const karte = o => `<div class="card" style="margin-bottom:16px" data-ar="${o.id}">
     <h3>${AR_AKTION[o.aktion]}: ${esc(o.vorname + ' ' + o.nachname)} ${o.approom_nr ? `<span class="small">(app-room-Nr. ${o.approom_nr})</span>` : '<span class="chip bad">app-room-Nr. fehlt</span>'}</h3>
@@ -833,7 +850,7 @@ async function approomView() {
   const jahr = new Date().getFullYear();
   const soll = Object.fromEntries(await Promise.all([...new Set(offen.map(o => o.person_id))].map(async pid => [pid, must(await sb.rpc('approom_soll', { p: pid, j: jahr }))])));
   const daten = { heute: today(), jahr, auftraege: offen.map(o => ({ auftrag: o.id, aktion: o.aktion, person: o.vorname + ' ' + o.nachname, approom_nr: o.approom_nr, ab: o.ab, eintraege: o.eintraege, eingetragen_ids: o.eingetragen_ids, soll_im_jahr: soll[o.person_id] })) };
-  app.innerHTML = `<h1>app-room</h1><p class="sub">Genehmigte oder stornierte Ferien und geänderte Wochenpläne, die noch im Abwesenheitskalender von app-room nachzutragen sind. Halbe Tage immer mit 4 Stunden, freie Tage als Terminserie «Frei» (aus Monatsregeln als einzelne Tage).</p>
+  app.innerHTML = `<h1>app-room</h1><p class="sub">Genehmigte oder stornierte Ferien und geänderte Wochenpläne, die noch im Abwesenheitskalender von app-room nachzutragen sind. Halbe Tage immer mit 4 Stunden, freie Tage als Terminserie «Frei» (bei Wochenplänen für jeden 2. Monat eine Serie pro Monat).</p>
    ${offen.length ? offen.map(karte).join('') : '<div class="empty">Nichts offen.</div>'}
    <script type="application/json" id="approom-daten">${JSON.stringify(daten).replace(/</g, '\\u003c')}</script>
    <h2>Zuletzt erledigt</h2>
@@ -849,115 +866,16 @@ async function approomView() {
 }
 
 /* ---------- Person bearbeiten + Wochenmuster ---------- */
-/* ---------- Regeln (Rhythmen) zum Wochenplan ---------- */
-const NR_TEXT = { 1: '1.', 2: '2.', 3: '3.', 4: '4.', 5: 'letzten' };
-const zeitenText = r => r.von1 ? r.von1.slice(0, 5) + '–' + r.bis1.slice(0, 5) + (r.von2 ? ' · ' + r.von2.slice(0, 5) + '–' + r.bis2.slice(0, 5) : '') : '';
-function regelText(r) {
-  const tage = [...r.wochentage].sort().map(w => DAYS[w - 1]).join(', ');
-  const was = r.art === 'frei' ? 'frei' : 'Arbeit ' + zeitenText(r);
-  const rh = r.rhythmus === 'wochen' ? (r.alle_n === 1 ? 'jede Woche' : `alle ${r.alle_n} Wochen`)
-    : `am ${[...r.monat_nr].sort().map(n => NR_TEXT[n]).join(', ').replace(/, (?=[^,]+$)/, ' und ')} ${tage} im Monat`;
-  return `<b>${esc(tage)}</b> ${esc(was)}, ${esc(rh)}`;
-}
-// Gilt die Regel ab Beginn ihrer Wochenplan-Version (plan_ab), steht kein Startdatum
-const gueltigText = r => [r.plan_ab && r.gueltig_von <= r.plan_ab ? '' : 'ab ' + fd(r.gueltig_von), r.gueltig_bis ? 'bis ' + fd(r.gueltig_bis) : ''].filter(Boolean).join(' ') || 'durchgehend';
-function regelTrifft(r, d) {
-  const wd = (d.getDay() + 6) % 7 + 1, iso = ds(d);
-  if (!r.wochentage.includes(wd) || iso < r.gueltig_von || (r.gueltig_bis && iso > r.gueltig_bis)) return false;
-  if (r.rhythmus === 'wochen') {
-    const mon = x => { const t = new Date(x.getFullYear(), x.getMonth(), x.getDate(), 12); t.setDate(t.getDate() - (t.getDay() + 6) % 7); return t; };
-    return Math.round((mon(d) - mon(new Date(r.gueltig_von + 'T12:00'))) / 864e5 / 7) % r.alle_n === 0;
-  }
-  const n7 = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
-  return r.monat_nr.includes(Math.ceil(d.getDate() / 7)) || (r.monat_nr.includes(5) && n7.getMonth() !== d.getMonth());
-}
 // Icon-Buttons «Bearbeiten» und «Löschen»: attribute data-edit… und data-del…, was = Bezeichnung für Vorleseprogramme
 const ICON = { edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>', del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>' };
 const iconKnopf = (art, attr, wert, was) => `<button class="ib${art === 'del' ? ' weg' : ''}" type="button" data-${art}${attr}="${esc(wert)}" title="${art === 'del' ? 'Löschen' : 'Bearbeiten'}" aria-label="${esc(was)} ${art === 'del' ? 'löschen' : 'bearbeiten'}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[art]}</svg></button>`;
 const aktionen = (attr, wert, was) => `<span class="ibs">${iconKnopf('edit', attr, wert, was)}${iconKnopf('del', attr, wert, was)}</span>`;
-function regelnHTML(regeln, attr) {
-  if (!regeln.length) return '';
-  return `<table class="tbl"><tbody>${regeln.map(r => `<tr><td>${regelText(r)}${r.bemerkung ? `<div class="small">${esc(r.bemerkung)}</div>` : ''}</td><td class="small nowrap">${gueltigText(r)}</td>${attr ? `<td class="num">${aktionen(attr, r.id, 'Regel')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
-}
-// Formular für eine Regel. plan(): Wochenplan, aus dem die Arbeitszeiten vorgeschlagen werden; gilt(): Zeitraum { ab, bis } der Version; uebernehmen(regel) erhält die geprüfte Regel
-function regelFormular(box, { p, alt, plan, ab, gilt, knopf, abbrechen, uebernehmen }) {
-  const tagPills = DAYS.map((d, i) => `<label class="pill"><input type="checkbox" name="r_tag" value="${i + 1}"><span>${d}</span></label>`).join('');
-  const nrPills = [1, 2, 3, 4, 5].map(n => `<label class="pill"><input type="checkbox" name="r_nr" value="${n}"><span>${n === 5 ? 'letzter' : n + '.'}</span></label>`).join('');
-  box.innerHTML = `<form id="rf" class="card form"><h3>${alt ? 'Regel bearbeiten' : 'Regel hinzufügen'}</h3>
-    <p class="small">${esc(name(p))} · Eine Regel übersteuert diese Wochenplan-Version an bestimmten Tagen im gewählten Rhythmus. Gelten mehrere Regeln am selben Tag, zählt die zuletzt erfasste.${alt?.id && alt.gueltig_von <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
-    <fieldset class="field"><legend>Wochentage</legend><div class="pills emp" style="--n:6;--m:6">${tagPills}</div></fieldset>
-    <fieldset class="field"><legend>An diesen Tagen</legend>
-     <label><input type="radio" name="r_art" value="frei" checked> frei</label> <label style="margin-left:14px"><input type="radio" name="r_art" value="arbeit"> arbeiten</label>
-     <div id="r_zeit" hidden style="margin-top:8px"><div class="fgrid">
-      <div class="field"><label for="r_v1">Von</label><input type="time" id="r_v1"></div><div class="field"><label for="r_b1">Bis</label><input type="time" id="r_b1"></div>
-      <div class="field"><label for="r_v2">Von (2. Block, freiwillig)</label><input type="time" id="r_v2"></div><div class="field"><label for="r_b2">Bis (2. Block)</label><input type="time" id="r_b2"></div>
-     </div></div></fieldset>
-    <div class="field" style="max-width:280px"><label for="r_rh">Wiederholen</label><select id="r_rh">
-     <option value="w1">jede Woche</option><option value="w2">alle 2 Wochen</option><option value="w3">alle 3 Wochen</option><option value="w4">alle 4 Wochen</option><option value="m">monatlich</option></select></div>
-    <fieldset class="field" id="r_mon" hidden><legend>Am wievielten Wochentag im Monat (mehrere möglich, z. B. 1. und 3.)</legend><div class="pills emp" style="--n:5;--m:5">${nrPills}</div></fieldset>
-    <div class="fgrid">
-     <div class="field"><label for="r_von">Ab (die Woche zählt als 1. Woche)</label><input type="date" id="r_von" value="${esc(ab)}" required></div>
-     <div class="field"><label for="r_bis">Bis (freiwillig)</label><input type="date" id="r_bis"></div>
-    </div>
-    <div class="field"><label for="r_bem">Bemerkung (freiwillig)</label><input type="text" id="r_bem" maxlength="200"></div>
-    <div class="note" id="r_vor" hidden></div>
-    <div class="btns" style="margin-top:14px"><button class="btn" type="submit">${knopf}</button><button class="btn ghost" type="button" id="r_abbr">Abbrechen</button></div>
-    <div class="err" id="rerr" role="alert"></div></form>`;
-  const f = $('#rf');
-  if (alt) {
-    f.querySelectorAll('[name="r_tag"]').forEach(x => x.checked = alt.wochentage.includes(+x.value));
-    f.querySelectorAll('[name="r_nr"]').forEach(x => x.checked = !!alt.monat_nr?.includes(+x.value));
-    f.querySelectorAll('[name="r_art"]').forEach(x => x.checked = x.value === alt.art);
-    ['v1', 'b1', 'v2', 'b2'].forEach(k => $('#r_' + k).value = (alt[(k[0] === 'v' ? 'von' : 'bis') + k[1]] || '').slice(0, 5));
-    $('#r_rh').value = alt.rhythmus === 'monat' ? 'm' : 'w' + alt.alle_n;
-    $('#r_von').value = alt.gueltig_von; $('#r_bis').value = alt.gueltig_bis || ''; $('#r_bem').value = alt.bemerkung || '';
-  }
-  const werte = n => [...f.querySelectorAll(`input[name="${n}"]:checked`)].map(x => +x.value);
-  const regel = () => {
-    const rh = $('#r_rh').value, art = f.querySelector('input[name="r_art"]:checked').value, v = id => $(id).value || null;
-    const r = { person_id: p.id, wochentage: werte('r_tag'), art, rhythmus: rh === 'm' ? 'monat' : 'wochen', alle_n: rh === 'm' ? null : +rh.slice(1),
-      monat_nr: rh === 'm' ? werte('r_nr') : null, gueltig_von: $('#r_von').value, gueltig_bis: v('#r_bis'), bemerkung: $('#r_bem').value.trim() || null,
-      von1: null, bis1: null, von2: null, bis2: null };
-    if (art === 'arbeit') { r.von1 = v('#r_v1'); r.bis1 = v('#r_b1'); if (v('#r_v2') && v('#r_b2')) { r.von2 = v('#r_v2'); r.bis2 = v('#r_b2'); } }
-    return r;
-  };
-  const upd = ev => {
-    const r = regel();
-    $('#r_zeit').hidden = r.art !== 'arbeit';
-    $('#r_mon').hidden = r.rhythmus !== 'monat';
-    if (ev?.target?.name === 'r_tag' || ev?.target?.name === 'r_art') { // Zeiten aus dem Wochenplan vorschlagen
-      const akt = plan(), t = r.art === 'arbeit' && akt?.tage.find((x, i) => r.wochentage.includes(i + 1) && x?.von1) || akt?.tage.find(x => x?.von1);
-      if (t && r.art === 'arbeit' && !$('#r_v1').value) { $('#r_v1').value = t.von1.slice(0, 5); $('#r_b1').value = t.bis1.slice(0, 5); if (t.von2) { $('#r_v2').value = t.von2.slice(0, 5); $('#r_b2').value = t.bis2.slice(0, 5); } }
-    }
-    const vor = $('#r_vor');
-    if (!r.wochentage.length || !r.gueltig_von || (r.rhythmus === 'monat' && !r.monat_nr.length)) { vor.hidden = true; return; }
-    const v = gilt(), vorbei = v.bis && v.bis < today(), tr = [], d = pd([r.gueltig_von, v.ab, vorbei ? '' : today()].sort().pop());
-    for (let i = 0; i < 400 && tr.length < 8 && (!v.bis || ds(d) <= v.bis); i++, d.setDate(d.getDate() + 1)) if (regelTrifft(r, d)) tr.push(`${WT[d.getDay()]} ${fd(ds(d))}`);
-    vor.innerHTML = tr.length ? `${vorbei ? 'Trifft auf' : 'Trifft als Nächstes auf'}: ${tr.join(' · ')}` : '<span class="warn">Trifft in dieser Version auf keinen Tag.</span>';
-    vor.hidden = false;
-  };
-  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
-  $('#r_abbr').onclick = abbrechen;
-  f.onsubmit = async e => {
-    e.preventDefault(); $('#rerr').textContent = '';
-    const r = regel();
-    if (!r.wochentage.length) return $('#rerr').textContent = 'Bitte mindestens einen Wochentag wählen.';
-    if (r.rhythmus === 'monat' && !r.monat_nr.length) return $('#rerr').textContent = 'Bitte wählen, am wievielten Wochentag im Monat (z. B. 1. und 3.).';
-    if (r.art === 'arbeit' && (!r.von1 || !r.bis1 || r.bis1 <= r.von1)) return $('#rerr').textContent = 'Bitte gültige Arbeitszeiten angeben (Ende nach Beginn).';
-    if (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)) return $('#rerr').textContent = 'Der 2. Block muss nach dem 1. Block liegen und darf sich nicht überschneiden.';
-    if (r.gueltig_bis && r.gueltig_bis < r.gueltig_von) return $('#rerr').textContent = 'Das Enddatum liegt vor dem Startdatum.';
-    try { await uebernehmen(r); }
-    catch (er) { $('#rerr').textContent = fehler(er); }
-  };
-}
-
-// wahl: geöffnetes Ferienjahr und geöffnete Wochenplan-Version, bleibt beim Neuladen nach dem Speichern erhalten
+// wahl: geöffnetes Ferienjahr und geöffneter Wochenplan, bleibt beim Neuladen nach dem Speichern erhalten
 async function personView(id, wahl = {}) {
   const p = id ? must(await sb.from('personen').select('*').eq('id', id).single()) : { vorname: '', nachname: '', email: '', rolle: 'mitarbeitend', pensum: 100 };
   const chefs = isAdmin() ? must(await sb.from('personen').select('id,vorname,nachname,rolle').in('rolle', ['vorgesetzt', 'admin']).order('nachname')) : [];
   const wm = id ? must(await sb.from('wochenmuster').select('*').eq('person_id', id)) : [];
-  const regeln = id ? must(await sb.from('wochenplan_regeln').select('*').eq('person_id', id).order('erstellt')) : [];
-  const versionen = [...new Set(wm.map(r => r.gueltig_ab))].sort();
+  const plaene = plaeneAus(wm);
   const neuLaden = () => personView(id, wahl);
   const akt = musterAm(wm), back = isAdmin() ? '#/admin' : '#/team';
   const jahr = new Date().getFullYear();
@@ -969,18 +887,19 @@ async function personView(id, wahl = {}) {
   ]) : [[], [], 0, []];
   const fJahre = id ? alleFerienJahre(antr, korr) : [], fKonten = await Promise.all(fJahre.map(j => sb.rpc('ferien_konto', { p: id, j }).then(must)));
   if (!fJahre.includes(wahl.jahr)) wahl.jahr = jahr;
-  if (!versionen.includes(wahl.ab)) wahl.ab = akt?.ab || versionen[0];
-  // Letzter Tag einer Version, leer = unbefristet. ohne: Version, die gerade verschoben wird
-  const versionBis = (v, ohne) => { const n = versionen.find(x => x > v && x !== ohne); if (!n) return null; const d = pd(n); d.setDate(d.getDate() - 1); return ds(d); };
-  const versionVon = v => ({ ab: v, bis: versionBis(v), plan: musterAm(wm, v) });
-  const planHTML = v => {
-    const { bis, plan } = versionVon(v);
-    return `${planTabelle(plan, bis)}
-     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span></div>
-     <h3 style="margin-top:24px">Regeln (Rhythmen) dieser Version</h3>
-     ${regelnHTML(regeln.filter(r => r.plan_ab === v)) || '<p class="small">Keine Regeln.</p>'}
-     <div class="btns" style="margin-top:14px"><span class="small">Zeiten und Regeln</span>${aktionen('v', v, `Version ab ${fd(v)}`)}</div>`;
+  if (!plaene.some(x => x.ab === wahl.ab)) wahl.ab = akt?.ab || plaene[0]?.ab;
+  const planHTML = x => {
+    const plan = musterAm(wm, x.ab);
+    return `${planTabelle(plan, planEnde(plaene, x))}
+     <div class="btns" style="margin-top:12px"><span class="small">Total <b>${hm(plan.tage.reduce((a, r) => a + stunden(r), 0))} h</b> pro Woche</span>${aktionen('v', x.ab, `Wochenplan ab ${fd(x.ab)}`)}</div>`;
   };
+  const planChip = x => { const bis = planEnde(plaene, x); return `ab ${fd(x.ab)}${x.takt === 2 ? ' · jeden 2. Monat' : ''}${x.ab > today() ? ' · geplant' : !bis || bis >= today() ? ' · aktuell' : ''}`; };
+  // Welcher Plan gilt in den nächsten sechs Monaten (ab dem Monat von start)? selbst: Startdatum des Plans, der gerade erfasst wird
+  const monateHTML = (liste, start, selbst) => `<ul class="monate">${Array.from({ length: 6 }, (_, i) => {
+    const d = pd(start), x = planAm(liste, ds(new Date(d.getFullYear(), d.getMonth() + i + 1, 0))), m = new Date(d.getFullYear(), d.getMonth() + i, 1);
+    return `<li>${MONATE[m.getMonth()]} ${m.getFullYear()}: ${!x ? '<span class="warn">kein Wochenplan, es gilt Mo–Fr nach Pensum</span>' : x.ab === selbst ? '<b>dieser Wochenplan</b>' : `Wochenplan ab ${fd(x.ab)}`}</li>`;
+  }).join('')}</ul>`;
+  const wechselt = plaene.some(x => x.takt === 2 && (planEnde(plaene, x) || '9') >= today());
   const ro = !isAdmin() ? 'disabled' : '';
 
   app.innerHTML = `<p><a href="${back}" class="small">← zurück</a></p><h1>${id ? esc(name(p)) : 'Neue Person'}</h1>
@@ -1003,9 +922,10 @@ async function personView(id, wahl = {}) {
     <div class="err" id="perr" role="alert"></div>
    </form>
    ${id ? `<h2>Wochenplan</h2>
-    <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung eine neue Version mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben.</p>
-    ${versionen.length ? chipsHTML('plan', 'Wochenplan-Version', versionen.map(v => ({ wert: v, text: `ab ${fd(v)}${v === akt?.ab ? ' · aktuell' : v > today() ? ' · geplant' : ''}`, html: planHTML(v) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}
-    <div class="btns" style="margin-top:18px"><button class="btn" id="w_neu" type="button">Neue Wochenplan-Version erfassen</button></div>` : ''}
+    <p class="small">Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. Ein Tag ohne Zeiten ist frei. Für eine Änderung einen neuen Wochenplan mit Startdatum erfassen, damit vergangene Wochen unverändert bleiben. Ein Wochenplan gilt jeden Monat oder nur jeden 2. Monat; so können sich zwei Pläne abwechseln.</p>
+    ${plaene.length ? chipsHTML('plan', 'Wochenplan', plaene.map(x => ({ wert: x.ab, text: planChip(x), html: planHTML(x) })), wahl.ab) : '<div class="empty">Noch kein Wochenplan.</div>'}
+    ${wechselt ? `<h3 style="margin-top:24px">Nächste Monate</h3>${monateHTML(plaene, [today(), plaene[0].ab].sort().pop())}` : ''}
+    <div class="btns" style="margin-top:18px"><button class="btn" id="w_neu" type="button">Neuen Wochenplan erfassen</button></div>` : ''}
    ${id ? `<h2>Ferien</h2>
     ${chipsHTML('jahr', 'Ferienjahr', fJahre.map((j, i) => ({ wert: j, text: String(j), html: ferienJahrHTML(j, fKonten[i], antr, korr.filter(k => k.jahr === j)) })), wahl.jahr)}
     ${isAdmin() ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" id="k_neu_k" type="button">Korrektur oder Übertrag erfassen</button></div>` : ''}
@@ -1101,12 +1021,16 @@ async function personView(id, wahl = {}) {
   chipsAktivieren('plan', v => wahl.ab = v);
   chipsAktivieren('jahr', v => wahl.jahr = +v);
 
-  // altAb: Startdatum der Version, die bearbeitet wird; ohne altAb entsteht eine neue
-  const versionDialog = altAb => {
-    const vorlage = altAb ? musterAm(wm, altAb) : akt, titel = altAb ? 'Wochenplan-Version bearbeiten' : 'Neue Wochenplan-Version';
+  // altAb: Startdatum des Plans, der bearbeitet wird; ohne altAb entsteht ein neuer
+  const planDialog = altAb => {
+    const vorlage = altAb ? musterAm(wm, altAb) : akt, titel = altAb ? 'Wochenplan bearbeiten' : 'Neuer Wochenplan';
     const dlg = dialogAuf(titel, true);
-    dlg.firstChild.innerHTML = `<div class="card form"><form id="wf"><h3>${titel}</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. ${altAb ? '' : 'Vorausgefüllt mit dem aktuellen Plan und seinen Regeln. '}Ein Tag ohne Zeiten ist frei.${altAb && altAb <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
-     <div class="field" style="max-width:240px"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${altAb || today()}" required></div>
+    dlg.firstChild.innerHTML = `<div class="card form"><form id="wf"><h3>${titel}</h3><p class="small">${esc(name(p))} · Soll bei ${n1(p.pensum)} %: <b>${hm(sollWoche(p))} h</b> pro Woche. ${altAb ? '' : 'Vorausgefüllt mit dem aktuellen Plan. '}Ein Tag ohne Zeiten ist frei.${altAb && altAb <= today() ? ' Änderungen gelten auch rückwirkend; genehmigte Monate bleiben unverändert.' : ''}</p>
+     <div class="fgrid">
+      <div class="field"><label for="w_ab">Gültig ab</label><input type="date" id="w_ab" value="${altAb || today()}" required></div>
+      <div class="field"><label for="w_takt">Gilt</label><select id="w_takt"><option value="1">jeden Monat</option><option value="2" ${altAb && vorlage.takt === 2 ? 'selected' : ''}>jeden 2. Monat, ab dem Startmonat</option></select></div>
+     </div>
+     <div class="note" id="w_vor" style="margin-bottom:16px"></div>
      <table class="wm"><thead><tr><th>Tag</th><th>Von</th><th>Bis</th><th class="opt">Von</th><th class="opt">Bis</th><th class="num">Std.</th></tr></thead><tbody>
      ${DAYS.map((d, i) => { const r = vorlage?.tage[i]; return `<tr data-d="${i + 1}"><td class="d">${d}</td>
        <td><input type="time" class="v1" value="${esc(r?.von1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} von"></td><td><input type="time" class="b1" value="${esc(r?.bis1?.slice(0, 5) || '')}" aria-label="${DAYS_L[i]} bis"></td>
@@ -1114,19 +1038,9 @@ async function personView(id, wahl = {}) {
        <td class="num t"></td></tr>`; }).join('')}
      </tbody><tfoot><tr><td></td><td colspan="2" class="small">Total pro Woche</td><td colspan="2" class="opt"></td><td class="num t" id="w_tot"></td></tr></tfoot></table>
      <p class="small">Zweiter Block z. B. für den Nachmittag nach der Mittagspause. Am Handy quer halten, um ihn zu sehen.</p></form>
-     <h3 style="margin-top:24px">Regeln (Rhythmen)</h3>
-     <p class="small">Für Tage, die nicht jede Woche gleich sind, z. B. «alle 2 Wochen Freitag frei». Die Regeln gelten nur für diese Version und werden zusammen mit ihr gespeichert.</p>
-     <div id="w_regeln"></div>
-     <div class="btns" style="margin:12px 0 20px"><button class="btn ghost" type="button" id="w_rneu">Regel hinzufügen</button></div>
-     <div id="w_rform" style="margin:12px 0 20px" hidden></div>
-     <div class="btns"><button class="btn" type="submit" form="wf">Version speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></div>`;
+     <div class="btns"><button class="btn" type="submit" form="wf">Wochenplan speichern</button><button class="btn ghost" type="button" id="w_abbr">Abbrechen</button></div><div class="err" id="werr" role="alert"></div></div>`;
     $('#w_abbr').onclick = () => dlg.close();
     const wf = $('#wf');
-    // Regeln der Version (mit id = schon gespeichert); eine neue Version übernimmt Kopien aus der aktuellen
-    const planRegeln = altAb ? regeln.filter(r => r.plan_ab === altAb).map(r => ({ ...r }))
-      : regeln.filter(r => !r.plan_ab || r.plan_ab === akt?.ab).map(r => ({ ...r, id: r.plan_ab ? undefined : r.id }));
-    // In einer neuen Version fallen Regeln weg, die vor ihrem Beginn enden
-    const giltNoch = r => altAb || !r.gueltig_bis || r.gueltig_bis >= abWert;
     const zeilen = () => [...wf.querySelectorAll('tbody tr')].map(tr => {
       const g = c => tr.querySelector(c).value || null;
       const r = { person_id: id, gueltig_ab: $('#w_ab').value, wochentag: +tr.dataset.d, von1: g('.v1'), bis1: g('.b1'), von2: g('.v2'), bis2: g('.b2') };
@@ -1134,28 +1048,17 @@ async function personView(id, wahl = {}) {
       if (!r.von2 || !r.bis2) { r.von2 = r.bis2 = null; }
       return r;
     });
-    let abWert = $('#w_ab').value;
-    const regelnZeigen = () => {
-      $('#w_regeln').innerHTML = regelnHTML(planRegeln.map((r, i) => ({ ...r, id: i, plan_ab: abWert })).filter(giltNoch), 'e') || '<p class="small">Keine Regeln.</p>';
-      dlg.querySelectorAll('[data-dele]').forEach(b => b.onclick = () => { planRegeln.splice(+b.dataset.dele, 1); regelnZeigen(); });
-      dlg.querySelectorAll('[data-edite]').forEach(b => b.onclick = () => regelAuf(planRegeln[+b.dataset.edite]));
+    // Vorschau: welcher Plan gilt wann, und welche bisherigen Pläne enden durch diesen
+    const vorschau = () => {
+      const ab = $('#w_ab').value, takt = +$('#w_takt').value, andere = plaene.filter(x => x.ab !== altAb), vor = $('#w_vor');
+      if (!ab) { vor.hidden = true; return; }
+      vor.hidden = false;
+      if (andere.some(x => x.ab === ab)) { vor.innerHTML = `<span class="warn">Ab ${fd(ab)} gibt es schon einen Wochenplan. Bearbeite ihn oder wähle ein anderes Datum.</span>`; return; }
+      const neu = [...andere, { ab, takt }].sort((a, b) => a.ab < b.ab ? -1 : 1);
+      const enden = andere.filter(x => { const e = planEnde(neu, x); return e && e !== planEnde(plaene, plaene.find(y => y.ab === x.ab)); });
+      vor.innerHTML = `${monateHTML(neu, ab, ab)}${enden.map(x => `<div>Der Wochenplan ab ${fd(x.ab)} gilt damit bis ${fd(planEnde(neu, x))}.</div>`).join('')}`;
     };
-    const regelZu = () => { $('#w_rform').hidden = true; $('#w_rform').innerHTML = ''; $('#w_rneu').hidden = false; };
-    const regelAuf = alt => {
-      regelFormular($('#w_rform'), { p, alt, plan: () => ({ tage: zeilen() }), ab: abWert, gilt: () => ({ ab: abWert, bis: versionBis(abWert, altAb) }), knopf: 'Regel übernehmen', abbrechen: () => { regelZu(); $('#w_rneu').focus(); },
-        uebernehmen: r => { const i = planRegeln.indexOf(alt); if (i < 0) planRegeln.push(r); else planRegeln[i] = { ...r, id: alt.id }; $('#werr').textContent = ''; regelZu(); regelnZeigen(); $('#w_rneu').focus(); } });
-      $('#w_rneu').hidden = true; $('#w_rform').hidden = false;
-      $('#rf input[name="r_tag"]').focus(); $('#rf').scrollIntoView({ block: 'nearest' });
-    };
-    $('#w_rneu').onclick = () => regelAuf();
-    // Regeln, die mit der Version beginnen, wandern mit, wenn sich das Startdatum ändert
-    $('#w_ab').onchange = () => {
-      const neu = $('#w_ab').value; if (!neu) return;
-      planRegeln.forEach(r => { if (r.gueltig_von === abWert) r.gueltig_von = neu; });
-      const rv = $('#r_von'); if (rv?.value === abWert) rv.value = neu;
-      abWert = neu; regelnZeigen(); if (rv) rv.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    regelnZeigen();
+    $('#w_ab').onchange = $('#w_takt').onchange = vorschau; vorschau();
     const calc = () => {
       let tot = 0;
       wf.querySelectorAll('tbody tr').forEach(tr => {
@@ -1172,26 +1075,22 @@ async function personView(id, wahl = {}) {
     wf.onsubmit = async e => {
       e.preventDefault(); $('#werr').textContent = '';
       const ab = $('#w_ab').value;
-      if ($('#rf')) { $('#werr').textContent = 'Die Regel ist noch offen. Bitte zuerst übernehmen oder abbrechen.'; return; }
       const rows = zeilen();
       const bad = rows.find(r => (r.von1 && r.bis1 <= r.von1) || (r.von2 && (r.von2 < r.bis1 || r.bis2 <= r.von2)));
       if (bad) { $('#werr').textContent = `${DAYS_L[bad.wochentag - 1]}: Die Zeiten passen nicht (Ende vor Beginn oder Blöcke überschneiden sich).`; return; }
-      const gueltig = planRegeln.filter(giltNoch);
-      if (gueltig.some(r => r.gueltig_bis && r.gueltig_bis < r.gueltig_von)) { $('#werr').textContent = 'Bei einer Regel liegt das Enddatum vor dem Startdatum. Bitte bearbeiten oder löschen.'; return; }
-      if (ab !== altAb && versionen.includes(ab) && !confirm(`Für den ${fd(ab)} gibt es schon eine Version. Mitsamt ihren Regeln überschreiben?`)) return;
+      if (ab !== altAb && plaene.some(x => x.ab === ab)) { $('#werr').textContent = `Ab ${fd(ab)} gibt es schon einen Wochenplan. Bearbeite ihn oder wähle ein anderes Datum.`; return; }
       const knopf = dlg.querySelector('[form="wf"]'); knopf.disabled = true;
       try {
-        must(await sb.rpc('wochenplan_speichern', { p: id, ab, alt: altAb || null, tage: rows, regeln: gueltig }));
+        must(await sb.rpc('wochenplan_speichern', { p: id, ab, alt: altAb || null, tage: rows, takt: +$('#w_takt').value }));
         wahl.ab = ab; dlg.close(); toast('Wochenplan gespeichert'); neuLaden();
       } catch (er) { knopf.disabled = false; $('#werr').textContent = fehler(er); }
     };
     dlg.showModal(); $('#w_ab').focus();
   };
-  $('#w_neu').onclick = () => versionDialog();
-  app.querySelectorAll('[data-editv]').forEach(b => b.onclick = () => versionDialog(b.dataset.editv));
+  $('#w_neu').onclick = () => planDialog();
+  app.querySelectorAll('[data-editv]').forEach(b => b.onclick = () => planDialog(b.dataset.editv));
   document.querySelectorAll('[data-delv]').forEach(b => b.onclick = async () => {
-    const n = regeln.filter(r => r.plan_ab === b.dataset.delv).length;
-    if (!confirm(`Version ab ${fd(b.dataset.delv)} löschen?${n ? ` ${n === 1 ? 'Ihre Regel wird' : `Ihre ${n} Regeln werden`} ebenfalls gelöscht.` : ''}`)) return;
+    if (!confirm(`Wochenplan ab ${fd(b.dataset.delv)} löschen?`)) return;
     try { must(await sb.rpc('wochenplan_loeschen', { p: id, ab: b.dataset.delv })); toast('Gelöscht'); neuLaden(); }
     catch (er) { toast(fehler(er)); }
   });
