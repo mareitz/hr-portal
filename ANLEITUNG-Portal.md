@@ -141,7 +141,12 @@ Bei jedem Eintrag vergleicht die Aufgabe alle Ferien der Person im Jahr und ihre
 - **Sichtbarkeit:** Arbeitstage, freie Tage und genehmigte Ferien sehen alle. Beantragte Ferien sehen nur die Person selbst, ihre vorgesetzte Person und der Admin. Bemerkungen zu Anträgen erscheinen im Kalender nie.
 - **«Absenz anfragen»** öffnet den Ferienantrag als Dialog, genau wie «Ferien beantragen» auf der Übersicht.
 
-## 7. Dialoge in der Personenansicht
+## 7. Personenansicht
+
+Unter Admin → Person (oder Team → Person) sind Wochenpläne und Ferien über Chips organisiert. Sichtbar ist immer nur der gewählte Eintrag.
+
+- **Wochenplan:** ein Chip pro Version, auch für vergangene und geplante. Geöffnet ist die aktuelle Version. «Version löschen» löscht die geöffnete.
+- **Ferien:** ein Chip pro Jahr, geöffnet ist das laufende. Das nächste Jahr ist immer dabei. Vergangene Jahre erscheinen ab 2027 lückenlos, frühere nur, wenn dafür Anträge oder Korrekturen bestehen. Ferienkonto, Anträge, Überzeitkompensation und Korrekturen gelten für das gewählte Jahr. Ein Antrag über den Jahreswechsel steht in beiden Jahren.
 
 Unter Admin → Person öffnen **«Neue Wochenplan-Version erfassen»** und **«Korrektur oder Übertrag erfassen»** je einen Dialog. Der Wochenplan ist mit der aktuellen Version vorausgefüllt. Mit «Abbrechen» oder Esc schliesst der Dialog, ohne etwas zu speichern.
 
